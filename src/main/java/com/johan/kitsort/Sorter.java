@@ -71,7 +71,52 @@ public final class Sorter {
                 break;
             }
         }
-        return new Plan(layout, assign, assign.size());
+        int matched = assign.size();
+        placeForeign(layout, assign, kinds);
+        return new Plan(layout, assign, matched);
+    }
+
+    /**
+     * Items whose kind is not in the layout at all go into free hotbar slots (after the kit moves):
+     * foreign items already in a hotbar slot the kit doesn't need stay; items pushed out of the hotbar or offhand
+     * by a kit item come first, then foreign items from the upper inventory. Free hotbar slots without a layout entry
+     * are used before layout slots whose item is missing. Surplus kit items (e.g. a second pearl stack) stay where they are.
+     */
+    private static void placeForeign(Layouts.Layout layout, Map<Integer, Integer> moves, Map<Integer, String> kinds) {
+        java.util.Set<String> kitKinds = new java.util.HashSet<>();
+        java.util.Set<Integer> layoutSlots = new java.util.HashSet<>();
+        for (Layouts.Entry e : layout.entries) { kitKinds.add(e.kind); layoutSlots.add(e.slot); }
+        java.util.Set<Integer> kitSources = new java.util.HashSet<>(moves.values());
+
+        // simulate the kit moves: at[slot] = original slot of the item now there (-1 = empty)
+        int[] at = new int[41], where = new int[41];
+        for (int i = 0; i < 41; i++) { at[i] = kinds.containsKey(i) ? i : -1; where[i] = i; }
+        for (var m : moves.entrySet()) {
+            int target = m.getKey(), from = where[m.getValue()];
+            if (from == target) continue;
+            int a = at[from], b = at[target];
+            at[from] = b; at[target] = a;
+            if (a >= 0) where[a] = target;
+            if (b >= 0) where[b] = from;
+        }
+
+        java.util.List<Integer> pushedOut = new java.util.ArrayList<>(), fromAbove = new java.util.ArrayList<>();
+        for (int s : Layouts.slots()) {
+            String k = kinds.get(s);
+            if (k == null || kitSources.contains(s) || kitKinds.contains(k)) continue;
+            boolean hotbarish = s < 9 || s == Layouts.OFFHAND;
+            if (where[s] < 9) continue; // already in the hotbar (stayed there or landed there): fine
+            if (s == Layouts.OFFHAND && !moves.containsKey(s)) continue; // the offhand item stays unless the kit needs the offhand
+            if (hotbarish && moves.containsKey(s)) pushedOut.add(s);
+            else fromAbove.add(s);
+        }
+        java.util.List<Integer> free = new java.util.ArrayList<>();
+        for (int pass = 0; pass < 2; pass++)
+            for (int h = 0; h < 9; h++)
+                if (!moves.containsKey(h) && at[h] < 0 && layoutSlots.contains(h) == (pass == 1)) free.add(h);
+        java.util.List<Integer> todo = new java.util.ArrayList<>(pushedOut);
+        todo.addAll(fromAbove);
+        for (int i = 0; i < todo.size() && i < free.size(); i++) moves.put(free.get(i), todo.get(i));
     }
 
     private static boolean wantedHere(Layouts.Layout layout, int slot, String item, String kind, Map<Integer, Integer> assign) {
