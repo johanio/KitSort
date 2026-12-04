@@ -9,6 +9,7 @@ import net.minecraft.world.item.ItemStack;
 
 import java.util.HashMap;
 import java.util.LinkedHashMap;
+import java.util.List;
 import java.util.Map;
 
 /**
@@ -101,25 +102,29 @@ public final class Sorter {
             String k = kinds.get(s);
             if (k != null && !moves.containsValue(s) && !kitKinds.contains(k)) foreign.add(s);
         }
-        java.util.Map<Integer, Integer> wish = new java.util.HashMap<>();
+        java.util.Map<Integer, List<Integer>> wish = new java.util.HashMap<>();
         for (int s : foreign) {
-            Integer w = wishSlot(layout, kinds.get(s));
-            if (w != null && !kitTargets.contains(w)) wish.put(s, w);
+            List<Integer> w = new java.util.ArrayList<>(wishSlots(layout, kinds.get(s)));
+            w.removeIf(kitTargets::contains);
+            if (!w.isEmpty()) wish.put(s, w);
         }
 
-        // 1. wished slots
+        // 1. wished slots (several stacks of one kind take the next slot in the ranking)
         java.util.Set<Integer> placed = new java.util.HashSet<>();
         for (int s : foreign) {
-            Integer w = wish.get(s);
-            if (w == null) continue;
-            int holder = at[w];
-            boolean ok = holder < 0 || holder == s || (foreign.contains(holder) && !wish.containsKey(holder) && !placed.contains(holder));
-            if (!ok) continue;
-            if (holder != s) {
-                moves.put(w, s);
-                simSwap(at, where, w, s);
+            List<Integer> ws = wish.get(s);
+            if (ws == null) continue;
+            for (int w : ws) {
+                int holder = at[w];
+                boolean ok = holder < 0 || holder == s || (foreign.contains(holder) && !wish.containsKey(holder) && !placed.contains(holder));
+                if (!ok) continue;
+                if (holder != s) {
+                    moves.put(w, s);
+                    simSwap(at, where, w, s);
+                }
+                placed.add(s);
+                break;
             }
-            placed.add(s);
         }
 
         // 2./3. the others
@@ -152,8 +157,11 @@ public final class Sorter {
         if (b >= 0) where[b] = from;
     }
 
-    /** The slot where items of this kind lie in most of the other layouts (ties: the layout used last), or null. */
-    static Integer wishSlot(Layouts.Layout chosen, String kind) {
+    /**
+     * The slots where items of this kind lie in the other layouts, best first: in most layouts first,
+     * then hotbar before offhand before upper inventory, then the layout used last.
+     */
+    static List<Integer> wishSlots(Layouts.Layout chosen, String kind) {
         Map<Integer, Integer> count = new HashMap<>();
         Map<Integer, Long> last = new HashMap<>();
         for (Layouts.Layout l : Layouts.data().layouts) {
@@ -165,11 +173,12 @@ public final class Sorter {
                 last.merge(e.slot, l.lastUsed, Math::max);
             }
         }
-        Integer best = null;
-        for (int slot : count.keySet())
-            if (best == null || count.get(slot) > count.get(best)
-                    || (count.get(slot).equals(count.get(best)) && last.get(slot) > last.get(best))) best = slot;
-        return best;
+        List<Integer> slots = new java.util.ArrayList<>(count.keySet());
+        slots.sort(java.util.Comparator.<Integer>comparingInt(x -> -count.get(x))
+                .thenComparingInt(x -> x < 9 ? 0 : x == Layouts.OFFHAND ? 1 : 2)
+                .thenComparing(x -> -last.get(x))
+                .thenComparingInt(x -> x));
+        return slots;
     }
 
     private static boolean wantedHere(Layouts.Layout layout, int slot, String item, String kind, Map<Integer, Integer> assign) {
