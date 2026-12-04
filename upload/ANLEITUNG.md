@@ -23,7 +23,7 @@ Die Mod und die Beschreibung verlinken auf https://github.com/johanio/KitSort. D
 2. Ganz unten bei **Danger Zone** → **Change visibility** → **Public**.
 3. Bestätigen.
 
-**Achtung:** Danach sieht jeder den ganzen Verlauf, auch die E-Mail-Adresse in den Commits (`johan@milan.ch`). Wenn du das nicht willst, sag es mir vorher, dann finden wir eine Lösung.
+**Achtung:** Danach sieht jeder den ganzen Verlauf, auch die E-Mail-Adresse in den Commits (`johan111@milan.ch`). Wenn du das nicht willst, sag es mir vorher, dann finden wir eine Lösung.
 
 Vorher muss ich noch pushen (Version 1.3.0 ist nur lokal committet). Sag einfach „push“.
 
