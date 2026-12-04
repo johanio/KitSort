@@ -1,0 +1,5 @@
+Short summary (CurseForge, short field):
+Sorts your kit onto the slots you chose.
+
+Summary (Modrinth, max. 256 characters):
+Save your favourite inventory layouts and KitSort puts every item of a new kit on its slot: any sword on your sword slot, golden apples on your apple slot. Sorts by itself when a kit arrives. Client-side, works on any server.
