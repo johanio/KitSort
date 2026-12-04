@@ -273,18 +273,26 @@ public class KitSortClientTest implements FabricClientGameTest {
                 check("golden_apple".equals(two.get(7)) && "golden_apple".equals(two.get(34)), "two apple stacks on 7 and 34");
 
 
-                // 7. screenshots: inventory with buttons, layouts menu
+                // 7. screenshots for the project page: before / after sorting, layouts menu
+                server.runCommand("effect give @a minecraft:resistance 120 255 true");
+                server.runCommand("execute as @a in minecraft:overworld run tp @s 0 100 0");
+                server.runCommand("time set day");
+                server.runCommand("weather clear");
+                ctx.runOnClient(mc -> Layouts.data().autoSort = false);
                 server.runOnServer(KitSortClientTest::giveKit);
-                ctx.waitTicks(40);
+                ctx.waitTicks(160); // toasts gone
                 ctx.runOnClient(mc -> mc.setScreen(new InventoryScreen(mc.player)));
                 ctx.waitTicks(10);
                 ctx.getInput().setCursorPos(5, 5);
                 ctx.waitTicks(5);
-                ctx.takeScreenshot("kitsort-02-inventory");
+                ctx.takeScreenshot("kitsort-02-before");
+                ctx.runOnClient(mc -> com.johan.kitsort.Sorter.sort(mc, Layouts.find("Sword PvP")));
+                ctx.waitTicks(10);
+                ctx.takeScreenshot("kitsort-03-after");
                 ctx.runOnClient(mc -> mc.setScreen(new KitSortScreen(null)));
                 ctx.waitTicks(10);
-                ctx.takeScreenshot("kitsort-03-menu");
-                ctx.runOnClient(mc -> mc.setScreen(null));
+                ctx.takeScreenshot("kitsort-04-menu");
+                ctx.runOnClient(mc -> { mc.setScreen(null); Layouts.data().autoSort = true; });
                 ctx.waitTicks(5);
             }
         }

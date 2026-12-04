@@ -62,3 +62,9 @@ tasks.withType(JavaCompile).configureEach {
 java {
     withSourcesJar()
 }
+
+jar {
+    from("LICENSE") {
+        rename { "${it}_${project.archives_base_name}" }
+    }
+}
