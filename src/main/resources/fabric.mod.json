@@ -1,0 +1,19 @@
+{
+  "schemaVersion": 1,
+  "id": "kitsort",
+  "version": "${version}",
+  "name": "KitSort",
+  "description": "Puts every item of your kit on the slot you chose. Save your favourite layouts and the mod sorts new kits for you.",
+  "authors": ["Johan"],
+  "license": "All-Rights-Reserved",
+  "environment": "client",
+  "entrypoints": {
+    "client": ["com.johan.kitsort.KitSort"]
+  },
+  "mixins": ["kitsort.mixins.json"],
+  "depends": {
+    "fabricloader": ">=${loader_version}",
+    "fabric-api": "*",
+    "minecraft": "${minecraft_version}"
+  }
+}

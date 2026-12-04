@@ -1,0 +1,204 @@
+package com.johan.kitsort.gametest;
+
+import com.johan.kitsort.KitSort;
+import com.johan.kitsort.KitSortScreen;
+import com.johan.kitsort.Layouts;
+import net.fabricmc.fabric.api.client.gametest.v1.FabricClientGameTest;
+import net.fabricmc.fabric.api.client.gametest.v1.context.ClientGameTestContext;
+import net.fabricmc.fabric.api.client.gametest.v1.context.TestDedicatedServerContext;
+import net.fabricmc.fabric.api.client.gametest.v1.context.TestServerConnection;
+import net.minecraft.client.gui.screens.inventory.InventoryScreen;
+import net.minecraft.core.registries.BuiltInRegistries;
+import net.minecraft.server.MinecraftServer;
+import net.minecraft.server.level.ServerPlayer;
+import net.minecraft.world.entity.item.ItemEntity;
+import net.minecraft.world.entity.player.Inventory;
+import net.minecraft.world.item.ItemStack;
+import net.minecraft.world.item.Items;
+import net.minecraft.world.item.alchemy.PotionContents;
+import net.minecraft.world.item.alchemy.Potions;
+
+import java.util.Map;
+import java.util.TreeMap;
+
+/** A real client on a dedicated server: save a layout, get a kit, check auto sort, pickups, the sort key and the menus. */
+public class KitSortClientTest implements FabricClientGameTest {
+    private static ServerPlayer player(MinecraftServer s) {
+        return s.getPlayerList().getPlayers().get(0);
+    }
+
+    private static Map<Integer, String> snapshot(Inventory inv) {
+        Map<Integer, String> m = new TreeMap<>();
+        for (int i = 0; i < 41; i++) {
+            if (i > 35 && i != 40) continue;
+            ItemStack st = inv.getItem(i);
+            if (st.isEmpty()) continue;
+            String id = BuiltInRegistries.ITEM.getKey(st.getItem()).getPath();
+            var pc = st.get(net.minecraft.core.component.DataComponents.POTION_CONTENTS);
+            if (pc != null && pc.potion().isPresent()) id += "#" + pc.potion().get().unwrapKey().orElseThrow().identifier().getPath();
+            m.put(i, id);
+        }
+        return m;
+    }
+
+    private static void check(boolean ok, String what) {
+        System.out.println("KITSORT-TEST " + (ok ? "OK   " : "FAIL ") + what);
+        if (!ok) throw new AssertionError(what);
+    }
+
+    private static final Map<Integer, String> EXPECTED = Map.of(
+            0, "netherite_sword", 1, "netherite_axe", 2, "enchanted_golden_apple", 3, "oak_planks",
+            4, "splash_potion#healing", 5, "splash_potion#strength", 8, "ender_pearl", 20, "water_bucket", 40, "totem_of_undying");
+
+    private static boolean sorted(Map<Integer, String> inv) {
+        for (var e : EXPECTED.entrySet()) if (!e.getValue().equals(inv.get(e.getKey()))) return false;
+        return true;
+    }
+
+    private static void giveKit(MinecraftServer s) {
+        ServerPlayer p = player(s);
+        Inventory inv = p.getInventory();
+        inv.clearContent();
+        inv.setItem(0, new ItemStack(Items.ENDER_PEARL, 16));
+        inv.setItem(1, new ItemStack(Items.OAK_PLANKS, 64));
+        inv.setItem(2, PotionContents.createItemStack(Items.SPLASH_POTION, Potions.STRENGTH));
+        inv.setItem(3, PotionContents.createItemStack(Items.SPLASH_POTION, Potions.HEALING));
+        inv.setItem(4, new ItemStack(Items.NETHERITE_SWORD));
+        inv.setItem(5, new ItemStack(Items.ENCHANTED_GOLDEN_APPLE, 4));
+        inv.setItem(6, new ItemStack(Items.TOTEM_OF_UNDYING));
+        inv.setItem(7, new ItemStack(Items.NETHERITE_AXE));
+        inv.setItem(8, new ItemStack(Items.WATER_BUCKET));
+        inv.setItem(10, new ItemStack(Items.STICK));
+    }
+
+    @Override
+    public void runTest(ClientGameTestContext ctx) {
+        ctx.runOnClient(mc -> { Layouts.data().layouts.clear(); Layouts.data().autoSort = true; });
+        try (TestDedicatedServerContext server = ctx.worldBuilder().createServer()) {
+            try (TestServerConnection conn = server.connect()) {
+                ctx.waitTicks(60);
+                System.out.println("KITSORT-TEST sort key shows as: " + ctx.computeOnClient(mc -> KitSort.sortKey.getTranslatedKeyMessage().getString())
+                        + ", menu key: " + ctx.computeOnClient(mc -> KitSort.menuKey.getTranslatedKeyMessage().getString()));
+                server.runCommand("gamerule keepInventory true");
+
+                // 1. my favourite layout, saved from the inventory
+                server.runOnServer(s -> {
+                    Inventory inv = player(s).getInventory();
+                    inv.clearContent();
+                    inv.setItem(0, new ItemStack(Items.DIAMOND_SWORD));
+                    inv.setItem(1, new ItemStack(Items.DIAMOND_AXE));
+                    inv.setItem(2, new ItemStack(Items.GOLDEN_APPLE, 8));
+                    inv.setItem(3, new ItemStack(Items.COBBLESTONE, 64));
+                    inv.setItem(4, PotionContents.createItemStack(Items.SPLASH_POTION, Potions.HEALING));
+                    inv.setItem(5, PotionContents.createItemStack(Items.SPLASH_POTION, Potions.STRENGTH));
+                    inv.setItem(8, new ItemStack(Items.ENDER_PEARL, 16));
+                    inv.setItem(20, new ItemStack(Items.WATER_BUCKET));
+                    inv.setItem(40, new ItemStack(Items.TOTEM_OF_UNDYING));
+                });
+                ctx.waitTicks(10);
+                ctx.runOnClient(mc -> Layouts.saveFrom(mc.player.getInventory(), "Sword PvP"));
+                // a second layout that must not win
+                ctx.runOnClient(mc -> {
+                    Layouts.Layout l = new Layouts.Layout();
+                    l.name = "Bow";
+                    Layouts.Entry e = new Layouts.Entry();
+                    e.slot = 0; e.item = "minecraft:bow"; e.kind = "minecraft:bow";
+                    l.entries.add(e);
+                    Layouts.data().layouts.add(l);
+                });
+                ctx.waitTicks(30);
+
+                // 2. a kit arrives in another order -> auto sort
+                server.runOnServer(KitSortClientTest::giveKit);
+                ctx.waitTicks(40);
+                Map<Integer, String> client = ctx.computeOnClient(mc -> snapshot(mc.player.getInventory()));
+                Map<Integer, String> srv = server.computeOnServer(s -> snapshot(player(s).getInventory()));
+                System.out.println("KITSORT-TEST client after kit: " + client);
+                check(sorted(client), "auto sort after kit (client)");
+                check(client.equals(srv), "server has the same inventory as the client");
+                check(client.containsValue("stick"), "foreign stick kept");
+                ctx.takeScreenshot("kitsort-01-after-kit");
+
+                // 3. picking up items from the ground never sorts
+                server.runOnServer(s -> player(s).getInventory().clearContent());
+                ctx.waitTicks(30);
+                server.runOnServer(s -> {
+                    ServerPlayer p = player(s);
+                    for (var it : new net.minecraft.world.item.Item[]{Items.ENDER_PEARL, Items.COBBLESTONE, Items.GOLDEN_APPLE,
+                            Items.DIAMOND_AXE, Items.TOTEM_OF_UNDYING, Items.DIAMOND_SWORD}) {
+                        ItemEntity e = new ItemEntity(p.level(), p.getX(), p.getY() + 0.5, p.getZ(), new ItemStack(it, it == Items.DIAMOND_SWORD || it == Items.DIAMOND_AXE || it == Items.TOTEM_OF_UNDYING ? 1 : 8));
+                        e.setNoPickUpDelay();
+                        p.level().addFreshEntity(e);
+                    }
+                });
+                ctx.waitTicks(20);
+                Map<Integer, String> picked = ctx.computeOnClient(mc -> snapshot(mc.player.getInventory()));
+                ctx.waitTicks(40);
+                Map<Integer, String> later = ctx.computeOnClient(mc -> snapshot(mc.player.getInventory()));
+                System.out.println("KITSORT-TEST after pickups: " + later);
+                check(picked.size() == 6, "all 6 items picked up");
+                check(!("diamond_sword".equals(picked.get(0)) && "diamond_axe".equals(picked.get(1))), "pickup order differs from the layout (test is meaningful)");
+                check(picked.equals(later), "pickups did not start the auto sort");
+
+                // 4. the sort key sorts by hand
+                ctx.getInput().pressKey(KitSort.sortKey);
+                ctx.waitTicks(10);
+                Map<Integer, String> keyed = ctx.computeOnClient(mc -> snapshot(mc.player.getInventory()));
+                System.out.println("KITSORT-TEST after sort key: " + keyed);
+                check("diamond_sword".equals(keyed.get(0)) && "diamond_axe".equals(keyed.get(1)) && "golden_apple".equals(keyed.get(2))
+                        && "cobblestone".equals(keyed.get(3)) && "ender_pearl".equals(keyed.get(8)) && "totem_of_undying".equals(keyed.get(40)), "sort key");
+                check(keyed.equals(server.computeOnServer(s -> snapshot(player(s).getInventory()))), "server agrees after sort key");
+
+                // 5. auto off: a kit stays as it is
+                ctx.runOnClient(mc -> Layouts.data().autoSort = false);
+                server.runOnServer(KitSortClientTest::giveKit);
+                ctx.waitTicks(40);
+                check(!sorted(ctx.computeOnClient(mc -> snapshot(mc.player.getInventory()))), "auto off: no sorting");
+                ctx.runOnClient(mc -> Layouts.data().autoSort = true);
+
+                // 6. refill: the kit comes again almost in my order, only 2 slots swapped, the rest refilled
+                ctx.getInput().pressKey(KitSort.sortKey); // the same kit again changes nothing, so sort by hand
+                ctx.waitTicks(30);
+                check(sorted(ctx.computeOnClient(mc -> snapshot(mc.player.getInventory()))), "sorted by key");
+                server.runOnServer(s -> {
+                    Inventory inv = player(s).getInventory();
+                    inv.getItem(0).setDamageValue(500);
+                    inv.setItem(8, new ItemStack(Items.ENDER_PEARL, 3));
+                    inv.setItem(2, new ItemStack(Items.ENCHANTED_GOLDEN_APPLE, 1));
+                });
+                ctx.waitTicks(40);
+                server.runOnServer(s -> {
+                    Inventory inv = player(s).getInventory();
+                    inv.setItem(0, new ItemStack(Items.NETHERITE_SWORD));
+                    inv.setItem(8, new ItemStack(Items.ENDER_PEARL, 16));
+                    inv.setItem(2, new ItemStack(Items.OAK_PLANKS, 64));
+                    inv.setItem(3, new ItemStack(Items.ENCHANTED_GOLDEN_APPLE, 4));
+                });
+                ctx.waitTicks(40);
+                check(sorted(ctx.computeOnClient(mc -> snapshot(mc.player.getInventory()))), "auto sort after a refill with 2 swapped slots");
+
+                // a dimension change (inventory sent again) must not sort: put two items out of place by hand first
+                ctx.runOnClient(mc -> com.johan.kitsort.Sorter.execute(mc, new com.johan.kitsort.Sorter.Plan(Layouts.find("Sword PvP"), new java.util.LinkedHashMap<>(Map.of(0, 1)), 1)));
+                ctx.waitTicks(30);
+                Map<Integer, String> before = ctx.computeOnClient(mc -> snapshot(mc.player.getInventory()));
+                server.runCommand("execute as @a in minecraft:the_nether run tp @s 0 120 0");
+                ctx.waitTicks(60);
+                check(before.equals(ctx.computeOnClient(mc -> snapshot(mc.player.getInventory()))), "dimension change does not sort");
+
+                // 7. screenshots: inventory with buttons, layouts menu
+                server.runOnServer(KitSortClientTest::giveKit);
+                ctx.waitTicks(40);
+                ctx.runOnClient(mc -> mc.setScreen(new InventoryScreen(mc.player)));
+                ctx.waitTicks(10);
+                ctx.getInput().setCursorPos(5, 5);
+                ctx.waitTicks(5);
+                ctx.takeScreenshot("kitsort-02-inventory");
+                ctx.runOnClient(mc -> mc.setScreen(new KitSortScreen(null)));
+                ctx.waitTicks(10);
+                ctx.takeScreenshot("kitsort-03-menu");
+                ctx.runOnClient(mc -> mc.setScreen(null));
+                ctx.waitTicks(5);
+            }
+        }
+    }
+}
