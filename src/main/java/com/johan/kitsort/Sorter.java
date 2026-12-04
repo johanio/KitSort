@@ -77,46 +77,99 @@ public final class Sorter {
     }
 
     /**
-     * Items whose kind is not in the layout at all go into free hotbar slots (after the kit moves):
-     * foreign items already in a hotbar slot the kit doesn't need stay; items pushed out of the hotbar or offhand
-     * by a kit item come first, then foreign items from the upper inventory. Free hotbar slots without a layout entry
-     * are used before layout slots whose item is missing. Surplus kit items (e.g. a second pearl stack) stay where they are.
+     * Items whose kind is not in the layout at all ("foreign" items), after the kit moves:
+     * 1. a foreign item goes to the slot where it lies in most of the other layouts (ties: the layout used last),
+     *    unless the kit puts an item there; a foreign item without such a slot that lies there makes room;
+     * 2. foreign items already in the hotbar (or offhand) stay;
+     * 3. the rest go into free hotbar slots: first the ones pushed out of the hotbar/offhand, then the ones from above.
+     *    Free hotbar slots without a layout entry are used before layout slots whose item is missing.
+     * Surplus kit items (e.g. a second pearl stack) stay where they are.
      */
     private static void placeForeign(Layouts.Layout layout, Map<Integer, Integer> moves, Map<Integer, String> kinds) {
         java.util.Set<String> kitKinds = new java.util.HashSet<>();
         java.util.Set<Integer> layoutSlots = new java.util.HashSet<>();
         for (Layouts.Entry e : layout.entries) { kitKinds.add(e.kind); layoutSlots.add(e.slot); }
-        java.util.Set<Integer> kitSources = new java.util.HashSet<>(moves.values());
+        java.util.Set<Integer> kitTargets = new java.util.HashSet<>(moves.keySet());
 
-        // simulate the kit moves: at[slot] = original slot of the item now there (-1 = empty)
+        // simulate the kit moves: at[slot] = original slot of the item now there (-1 = empty), where[original] = slot now
         int[] at = new int[41], where = new int[41];
         for (int i = 0; i < 41; i++) { at[i] = kinds.containsKey(i) ? i : -1; where[i] = i; }
-        for (var m : moves.entrySet()) {
-            int target = m.getKey(), from = where[m.getValue()];
-            if (from == target) continue;
-            int a = at[from], b = at[target];
-            at[from] = b; at[target] = a;
-            if (a >= 0) where[a] = target;
-            if (b >= 0) where[b] = from;
-        }
+        for (var m : moves.entrySet()) simSwap(at, where, m.getKey(), m.getValue());
 
-        java.util.List<Integer> pushedOut = new java.util.ArrayList<>(), fromAbove = new java.util.ArrayList<>();
+        java.util.List<Integer> foreign = new java.util.ArrayList<>();
         for (int s : Layouts.slots()) {
             String k = kinds.get(s);
-            if (k == null || kitSources.contains(s) || kitKinds.contains(k)) continue;
-            boolean hotbarish = s < 9 || s == Layouts.OFFHAND;
-            if (where[s] < 9) continue; // already in the hotbar (stayed there or landed there): fine
-            if (s == Layouts.OFFHAND && !moves.containsKey(s)) continue; // the offhand item stays unless the kit needs the offhand
-            if (hotbarish && moves.containsKey(s)) pushedOut.add(s);
+            if (k != null && !moves.containsValue(s) && !kitKinds.contains(k)) foreign.add(s);
+        }
+        java.util.Map<Integer, Integer> wish = new java.util.HashMap<>();
+        for (int s : foreign) {
+            Integer w = wishSlot(layout, kinds.get(s));
+            if (w != null && !kitTargets.contains(w)) wish.put(s, w);
+        }
+
+        // 1. wished slots
+        java.util.Set<Integer> placed = new java.util.HashSet<>();
+        for (int s : foreign) {
+            Integer w = wish.get(s);
+            if (w == null) continue;
+            int holder = at[w];
+            boolean ok = holder < 0 || holder == s || (foreign.contains(holder) && !wish.containsKey(holder) && !placed.contains(holder));
+            if (!ok) continue;
+            if (holder != s) {
+                moves.put(w, s);
+                simSwap(at, where, w, s);
+            }
+            placed.add(s);
+        }
+
+        // 2./3. the others
+        java.util.List<Integer> pushedOut = new java.util.ArrayList<>(), fromAbove = new java.util.ArrayList<>();
+        for (int s : foreign) {
+            if (placed.contains(s)) continue;
+            int cur = where[s];
+            if (cur < 9 || cur == Layouts.OFFHAND) continue; // in the hotbar or offhand: stays
+            if (s < 9 || s == Layouts.OFFHAND) pushedOut.add(s);
             else fromAbove.add(s);
         }
         java.util.List<Integer> free = new java.util.ArrayList<>();
         for (int pass = 0; pass < 2; pass++)
             for (int h = 0; h < 9; h++)
-                if (!moves.containsKey(h) && at[h] < 0 && layoutSlots.contains(h) == (pass == 1)) free.add(h);
+                if (!kitTargets.contains(h) && at[h] < 0 && layoutSlots.contains(h) == (pass == 1)) free.add(h);
         java.util.List<Integer> todo = new java.util.ArrayList<>(pushedOut);
         todo.addAll(fromAbove);
-        for (int i = 0; i < todo.size() && i < free.size(); i++) moves.put(free.get(i), todo.get(i));
+        for (int i = 0; i < todo.size() && i < free.size(); i++) {
+            moves.put(free.get(i), todo.get(i));
+            simSwap(at, where, free.get(i), todo.get(i));
+        }
+    }
+
+    private static void simSwap(int[] at, int[] where, int target, int original) {
+        int from = where[original];
+        if (from == target) return;
+        int a = at[from], b = at[target];
+        at[from] = b; at[target] = a;
+        if (a >= 0) where[a] = target;
+        if (b >= 0) where[b] = from;
+    }
+
+    /** The slot where items of this kind lie in most of the other layouts (ties: the layout used last), or null. */
+    static Integer wishSlot(Layouts.Layout chosen, String kind) {
+        Map<Integer, Integer> count = new HashMap<>();
+        Map<Integer, Long> last = new HashMap<>();
+        for (Layouts.Layout l : Layouts.data().layouts) {
+            if (l == chosen) continue;
+            java.util.Set<Integer> seen = new java.util.HashSet<>();
+            for (Layouts.Entry e : l.entries) {
+                if (!e.kind.equals(kind) || !seen.add(e.slot)) continue;
+                count.merge(e.slot, 1, Integer::sum);
+                last.merge(e.slot, l.lastUsed, Math::max);
+            }
+        }
+        Integer best = null;
+        for (int slot : count.keySet())
+            if (best == null || count.get(slot) > count.get(best)
+                    || (count.get(slot).equals(count.get(best)) && last.get(slot) > last.get(best))) best = slot;
+        return best;
     }
 
     private static boolean wantedHere(Layouts.Layout layout, int slot, String item, String kind, Map<Integer, Integer> assign) {

@@ -71,6 +71,20 @@ public class KitSortClientTest implements FabricClientGameTest {
         inv.setItem(10, new ItemStack(Items.STICK));
     }
 
+    private static Layouts.Layout layout(String name, Object... slotAndItem) {
+        Layouts.Layout l = new Layouts.Layout();
+        l.name = name;
+        for (int i = 0; i < slotAndItem.length; i += 2) {
+            Layouts.Entry e = new Layouts.Entry();
+            e.slot = (Integer) slotAndItem[i];
+            ItemStack st = new ItemStack((net.minecraft.world.item.Item) slotAndItem[i + 1]);
+            e.item = com.johan.kitsort.ItemKinds.itemId(st);
+            e.kind = com.johan.kitsort.ItemKinds.kind(st);
+            l.entries.add(e);
+        }
+        return l;
+    }
+
     @Override
     public void runTest(ClientGameTestContext ctx) {
         ctx.runOnClient(mc -> { Layouts.data().layouts.clear(); Layouts.data().autoSort = true; });
@@ -211,6 +225,34 @@ public class KitSortClientTest implements FabricClientGameTest {
                 server.runCommand("execute as @a in minecraft:the_nether run tp @s 0 120 0");
                 ctx.waitTicks(60);
                 check(before.equals(ctx.computeOnClient(mc -> snapshot(mc.player.getInventory()))), "dimension change does not sort");
+
+                // 8. UHC kit sorted like "Axe", but the golden apples (not in Axe) go where most other layouts have them (slot 7)
+                ctx.runOnClient(mc -> {
+                    Layouts.data().layouts.add(layout("Axe", 0, Items.DIAMOND_AXE, 1, Items.DIAMOND_SWORD, 2, Items.CROSSBOW,
+                            3, Items.WATER_BUCKET, 4, Items.COBBLESTONE, 40, Items.SHIELD));
+                    Layouts.data().layouts.add(layout("Mace", 0, Items.MACE, 1, Items.WIND_CHARGE, 2, Items.DIAMOND_SWORD, 7, Items.GOLDEN_APPLE));
+                    Layouts.data().layouts.add(layout("Crystal", 0, Items.DIAMOND_SWORD, 1, Items.END_CRYSTAL, 2, Items.OBSIDIAN, 7, Items.GOLDEN_APPLE));
+                });
+                server.runOnServer(s -> {
+                    Inventory inv = player(s).getInventory();
+                    inv.clearContent();
+                    inv.setItem(7, new ItemStack(Items.FISHING_ROD)); // foreign without a wished slot, lies on the apples' slot
+                    inv.setItem(9, new ItemStack(Items.NETHERITE_AXE));
+                    inv.setItem(10, new ItemStack(Items.NETHERITE_SWORD));
+                    inv.setItem(11, new ItemStack(Items.CROSSBOW));
+                    inv.setItem(12, new ItemStack(Items.WATER_BUCKET));
+                    inv.setItem(13, new ItemStack(Items.OAK_PLANKS, 64));
+                    inv.setItem(14, new ItemStack(Items.SHIELD));
+                    inv.setItem(15, new ItemStack(Items.GOLDEN_APPLE, 12));
+                });
+                ctx.waitTicks(40);
+                Map<Integer, String> uhc = ctx.computeOnClient(mc -> snapshot(mc.player.getInventory()));
+                System.out.println("KITSORT-TEST UHC kit: " + uhc);
+                check("netherite_axe".equals(uhc.get(0)) && "netherite_sword".equals(uhc.get(1)) && "crossbow".equals(uhc.get(2))
+                        && "water_bucket".equals(uhc.get(3)) && "oak_planks".equals(uhc.get(4)) && "shield".equals(uhc.get(40)), "UHC kit sorted like Axe");
+                check("golden_apple".equals(uhc.get(7)), "golden apples on slot 7 like in Mace and Crystal");
+                check("fishing_rod".equals(uhc.get(5)), "fishing rod made room and went to a free hotbar slot");
+                check(uhc.equals(server.computeOnServer(s -> snapshot(player(s).getInventory()))), "server agrees (UHC)");
 
                 // 7. screenshots: inventory with buttons, layouts menu
                 server.runOnServer(KitSortClientTest::giveKit);
