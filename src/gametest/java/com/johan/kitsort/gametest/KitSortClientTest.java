@@ -230,8 +230,8 @@ public class KitSortClientTest implements FabricClientGameTest {
                 ctx.runOnClient(mc -> {
                     Layouts.data().layouts.add(layout("Axe", 0, Items.DIAMOND_AXE, 1, Items.DIAMOND_SWORD, 2, Items.CROSSBOW,
                             3, Items.WATER_BUCKET, 4, Items.COBBLESTONE, 40, Items.SHIELD));
-                    Layouts.data().layouts.add(layout("Mace", 0, Items.MACE, 1, Items.WIND_CHARGE, 2, Items.DIAMOND_SWORD, 7, Items.GOLDEN_APPLE));
-                    Layouts.data().layouts.add(layout("Crystal", 0, Items.DIAMOND_SWORD, 1, Items.END_CRYSTAL, 2, Items.OBSIDIAN, 7, Items.GOLDEN_APPLE));
+                    Layouts.data().layouts.add(layout("Mace", 0, Items.MACE, 1, Items.WIND_CHARGE, 2, Items.DIAMOND_SWORD, 34, Items.GOLDEN_APPLE, 7, Items.GOLDEN_APPLE));
+                    Layouts.data().layouts.add(layout("Crystal", 0, Items.DIAMOND_SWORD, 1, Items.END_CRYSTAL, 2, Items.OBSIDIAN, 34, Items.GOLDEN_APPLE, 7, Items.GOLDEN_APPLE));
                 });
                 server.runOnServer(s -> {
                     Inventory inv = player(s).getInventory();
@@ -253,6 +253,25 @@ public class KitSortClientTest implements FabricClientGameTest {
                 check("golden_apple".equals(uhc.get(7)), "golden apples on slot 7 like in Mace and Crystal");
                 check("fishing_rod".equals(uhc.get(5)), "fishing rod made room and went to a free hotbar slot");
                 check(uhc.equals(server.computeOnServer(s -> snapshot(player(s).getInventory()))), "server agrees (UHC)");
+
+                // 8b. two stacks of apples: hotbar slot 7 and the slot above it (34), like in Mace
+                server.runOnServer(s -> {
+                    Inventory inv = player(s).getInventory();
+                    inv.clearContent();
+                    inv.setItem(9, new ItemStack(Items.NETHERITE_AXE));
+                    inv.setItem(10, new ItemStack(Items.NETHERITE_SWORD));
+                    inv.setItem(11, new ItemStack(Items.CROSSBOW));
+                    inv.setItem(12, new ItemStack(Items.WATER_BUCKET));
+                    inv.setItem(13, new ItemStack(Items.OAK_PLANKS, 64));
+                    inv.setItem(14, new ItemStack(Items.SHIELD));
+                    inv.setItem(15, new ItemStack(Items.GOLDEN_APPLE, 12));
+                    inv.setItem(16, new ItemStack(Items.GOLDEN_APPLE, 12));
+                });
+                ctx.waitTicks(40);
+                Map<Integer, String> two = ctx.computeOnClient(mc -> snapshot(mc.player.getInventory()));
+                System.out.println("KITSORT-TEST UHC kit, two apple stacks: " + two);
+                check("golden_apple".equals(two.get(7)) && "golden_apple".equals(two.get(34)), "two apple stacks on 7 and 34");
+
 
                 // 7. screenshots: inventory with buttons, layouts menu
                 server.runOnServer(KitSortClientTest::giveKit);
