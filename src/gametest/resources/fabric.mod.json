@@ -1,0 +1,11 @@
+{
+  "schemaVersion": 1,
+  "id": "kitsort-gametest",
+  "version": "1.0.0",
+  "name": "KitSort client game test",
+  "environment": "*",
+  "entrypoints": {
+    "fabric-client-gametest": ["com.johan.kitsort.gametest.KitSortClientTest"]
+  },
+  "depends": {"kitsort": "*"}
+}

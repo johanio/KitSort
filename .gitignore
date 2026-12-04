@@ -1,0 +1,14 @@
+# Gradle / Build
+.gradle/
+build/
+out/
+# Test-Server (Welt, Logs) und fertige Jars
+run/
+server-mods/
+*.jar
+!gradle/wrapper/gradle-wrapper.jar
+# IDE / System
+.idea/
+*.iml
+.vscode/
+.DS_Store
