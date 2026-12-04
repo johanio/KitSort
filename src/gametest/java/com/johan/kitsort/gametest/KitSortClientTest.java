@@ -116,7 +116,34 @@ public class KitSortClientTest implements FabricClientGameTest {
                 System.out.println("KITSORT-TEST client after kit: " + client);
                 check(sorted(client), "auto sort after kit (client)");
                 check(client.equals(srv), "server has the same inventory as the client");
-                check(client.containsValue("stick"), "foreign stick kept");
+                check("stick".equals(client.get(6)), "foreign stick from above went into a free hotbar slot");
+
+                // 2b. foreign items: pushed out of the hotbar/offhand first, the ones already in a free hotbar slot stay
+                server.runOnServer(s -> {
+                    Inventory inv = player(s).getInventory();
+                    inv.clearContent();
+                    inv.setItem(0, new ItemStack(Items.FLINT_AND_STEEL));   // kit needs slot 0 -> pushed out
+                    inv.setItem(6, new ItemStack(Items.FISHING_ROD));       // free hotbar slot -> stays
+                    inv.setItem(40, new ItemStack(Items.SHIELD));           // kit needs the offhand -> pushed out
+                    inv.setItem(10, new ItemStack(Items.STICK));            // above: no room left -> stays
+                    inv.setItem(12, new ItemStack(Items.BREAD, 5));         // above: no room left -> stays
+                    inv.setItem(9, new ItemStack(Items.NETHERITE_SWORD));
+                    inv.setItem(13, new ItemStack(Items.NETHERITE_AXE));
+                    inv.setItem(14, new ItemStack(Items.GOLDEN_APPLE, 6));
+                    inv.setItem(15, new ItemStack(Items.STONE, 64));
+                    inv.setItem(16, PotionContents.createItemStack(Items.SPLASH_POTION, Potions.HEALING));
+                    inv.setItem(17, PotionContents.createItemStack(Items.SPLASH_POTION, Potions.STRENGTH));
+                    inv.setItem(1, new ItemStack(Items.WATER_BUCKET));
+                    inv.setItem(18, new ItemStack(Items.TOTEM_OF_UNDYING)); // no pearls: layout slot 8 is free
+                });
+                ctx.waitTicks(40);
+                Map<Integer, String> foreign = ctx.computeOnClient(mc -> snapshot(mc.player.getInventory()));
+                System.out.println("KITSORT-TEST foreign items: " + foreign);
+                check("netherite_sword".equals(foreign.get(0)) && "totem_of_undying".equals(foreign.get(40)) && "water_bucket".equals(foreign.get(20)), "kit sorted (foreign test)");
+                check("fishing_rod".equals(foreign.get(6)), "foreign item in a free hotbar slot stays");
+                check("flint_and_steel".equals(foreign.get(7)) && "shield".equals(foreign.get(8)), "pushed-out items go to free hotbar slots (no-layout slot first, then the unused pearl slot)");
+                check(foreign.containsValue("stick") && foreign.containsValue("bread"), "items from above stay when the hotbar is full");
+                check(foreign.equals(server.computeOnServer(s -> snapshot(player(s).getInventory()))), "server agrees (foreign test)");
                 ctx.takeScreenshot("kitsort-01-after-kit");
 
                 // 3. picking up items from the ground never sorts
