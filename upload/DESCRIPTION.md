@@ -47,7 +47,7 @@ KitSort moves items with fast slot swaps, like pressing the number keys over slo
 
 ## Requirements
 
-- Minecraft 1.21.11
+- Minecraft 1.21.11, 26.2 or 26.3 (download the file for your version)
 - Fabric Loader
 - [Fabric API](https://modrinth.com/mod/fabric-api)
 
