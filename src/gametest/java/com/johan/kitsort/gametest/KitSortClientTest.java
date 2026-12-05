@@ -6,7 +6,7 @@ import com.johan.kitsort.Layouts;
 import net.fabricmc.fabric.api.client.gametest.v1.FabricClientGameTest;
 import net.fabricmc.fabric.api.client.gametest.v1.context.ClientGameTestContext;
 import net.fabricmc.fabric.api.client.gametest.v1.context.TestDedicatedServerContext;
-import net.fabricmc.fabric.api.client.gametest.v1.context.TestServerConnection;
+import net.fabricmc.fabric.api.client.gametest.v1.context.TestDedicatedServerConnection;
 import net.minecraft.client.gui.screens.inventory.InventoryScreen;
 import net.minecraft.core.registries.BuiltInRegistries;
 import net.minecraft.server.MinecraftServer;
@@ -89,7 +89,7 @@ public class KitSortClientTest implements FabricClientGameTest {
     public void runTest(ClientGameTestContext ctx) {
         ctx.runOnClient(mc -> { Layouts.data().layouts.clear(); Layouts.data().autoSort = true; });
         try (TestDedicatedServerContext server = ctx.worldBuilder().createServer()) {
-            try (TestServerConnection conn = server.connect()) {
+            try (TestDedicatedServerConnection conn = server.connect()) {
                 ctx.waitTicks(60);
                 System.out.println("KITSORT-TEST sort key shows as: " + ctx.computeOnClient(mc -> KitSort.sortKey.getTranslatedKeyMessage().getString())
                         + ", menu key: " + ctx.computeOnClient(mc -> KitSort.menuKey.getTranslatedKeyMessage().getString()));
@@ -281,7 +281,7 @@ public class KitSortClientTest implements FabricClientGameTest {
                 ctx.runOnClient(mc -> Layouts.data().autoSort = false);
                 server.runOnServer(KitSortClientTest::giveKit);
                 ctx.waitTicks(160); // toasts gone
-                ctx.runOnClient(mc -> mc.setScreen(new InventoryScreen(mc.player)));
+                ctx.runOnClient(mc -> mc.gui.setScreen(new InventoryScreen(mc.player)));
                 ctx.waitTicks(10);
                 ctx.getInput().setCursorPos(5, 5);
                 ctx.waitTicks(5);
@@ -289,10 +289,10 @@ public class KitSortClientTest implements FabricClientGameTest {
                 ctx.runOnClient(mc -> com.johan.kitsort.Sorter.sort(mc, Layouts.find("Sword PvP")));
                 ctx.waitTicks(10);
                 ctx.takeScreenshot("kitsort-03-after");
-                ctx.runOnClient(mc -> mc.setScreen(new KitSortScreen(null)));
+                ctx.runOnClient(mc -> mc.gui.setScreen(new KitSortScreen(null)));
                 ctx.waitTicks(10);
                 ctx.takeScreenshot("kitsort-04-menu");
-                ctx.runOnClient(mc -> { mc.setScreen(null); Layouts.data().autoSort = true; });
+                ctx.runOnClient(mc -> { mc.gui.setScreen(null); Layouts.data().autoSort = true; });
                 ctx.waitTicks(5);
             }
         }

@@ -4,7 +4,7 @@ import net.minecraft.client.Minecraft;
 import net.minecraft.client.player.LocalPlayer;
 import net.minecraft.network.chat.Component;
 import net.minecraft.world.entity.player.Inventory;
-import net.minecraft.world.inventory.ClickType;
+import net.minecraft.world.inventory.ContainerInput;
 import net.minecraft.world.item.ItemStack;
 
 import java.util.HashMap;
@@ -266,6 +266,6 @@ public final class Sorter {
 
     private static void click(Minecraft mc, int invSlot, int button) {
         LocalPlayer p = mc.player;
-        mc.gameMode.handleInventoryMouseClick(p.inventoryMenu.containerId, menuSlot(invSlot), button, ClickType.SWAP, p);
+        mc.gameMode.handleContainerInput(p.inventoryMenu.containerId, menuSlot(invSlot), button, ContainerInput.SWAP, p);
     }
 }

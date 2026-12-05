@@ -1,6 +1,6 @@
 package com.johan.kitsort;
 
-import net.minecraft.client.gui.GuiGraphics;
+import net.minecraft.client.gui.GuiGraphicsExtractor;
 import net.minecraft.client.gui.components.Button;
 import net.minecraft.client.gui.components.EditBox;
 import net.minecraft.client.gui.components.Tooltip;
@@ -122,17 +122,17 @@ public class KitSortScreen extends Screen {
     }
 
     @Override
-    public void render(GuiGraphics g, int mx, int my, float delta) {
-        super.render(g, mx, my, delta);
-        g.drawCenteredString(font, title, width / 2, 14, 0xFFFFFFFF);
-        g.drawString(font, "Your layouts", listX, listY - 11, 0xFFA0A0A0);
+    public void extractRenderState(GuiGraphicsExtractor g, int mx, int my, float delta) {
+        super.extractRenderState(g, mx, my, delta);
+        g.centeredText(font, title, width / 2, 14, 0xFFFFFFFF);
+        g.text(font, "Your layouts", listX, listY - 11, 0xFFA0A0A0);
         if (layouts().isEmpty())
-            g.drawString(font, "None yet: sort your inventory, enter a name, save.", listX, listY + 4, 0xFFA0A0A0);
-        g.drawCenteredString(font, status, width / 2, height - 48, 0xFFFFFF55);
+            g.text(font, "None yet: sort your inventory, enter a name, save.", listX, listY + 4, 0xFFA0A0A0);
+        g.centeredText(font, status, width / 2, height - 48, 0xFFFFFF55);
         if (selected < 0 || selected >= layouts().size()) return;
 
         Layouts.Layout l = layouts().get(selected);
-        g.drawString(font, "Preview: " + l.name, gridX, gridY - 13, 0xFFA0A0A0);
+        g.text(font, "Preview: " + l.name, gridX, gridY - 13, 0xFFA0A0A0);
         // empty slots: 3 rows main inventory, gap, hotbar, offhand left of the hotbar
         List<int[]> cells = new ArrayList<>();
         for (int s = 9; s < 36; s++) cells.add(new int[]{s, gridX + 22 + (s % 9) * 18, gridY + (s / 9 - 1) * 18});
@@ -147,13 +147,13 @@ public class KitSortScreen extends Screen {
             int[] c = cells.stream().filter(x -> x[0] == e.slot).findFirst().orElse(null);
             if (c == null) continue;
             ItemStack st = stack(e.item, e.kind);
-            g.renderItem(st, c[1] + 1, c[2] + 1);
+            g.item(st, c[1] + 1, c[2] + 1);
             if (mx >= c[1] && mx < c[1] + 17 && my >= c[2] && my < c[2] + 17) {
                 String kind = ItemKinds.label(e.kind);
                 hover = Component.literal(kind != null ? kind : st.getHoverName().getString());
             }
         }
-        g.drawString(font, "Offhand", gridX - 2, gridY + 4 * 18 + 6, 0xFFA0A0A0);
+        g.text(font, "Offhand", gridX - 2, gridY + 4 * 18 + 6, 0xFFA0A0A0);
         if (hover != null) g.setTooltipForNextFrame(hover, mx, my);
     }
 
@@ -170,7 +170,7 @@ public class KitSortScreen extends Screen {
 
     @Override
     public void onClose() {
-        minecraft.setScreen(parent);
+        minecraft.gui.setScreen(parent);
     }
 
     @Override

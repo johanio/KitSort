@@ -53,7 +53,7 @@ public final class AutoSort {
         if (lastPlayer == null) ignoreUntil = tick + 40; // just joined: the first inventory sync is no kit
         lastPlayer = p;
 
-        boolean quiet = mc.screen != null || p.containerMenu != p.inventoryMenu || !p.isAlive() || p.isSpectator();
+        boolean quiet = mc.gui.screen() != null || p.containerMenu != p.inventoryMenu || !p.isAlive() || p.isSpectator();
         if (quiet) changes.clear();
         boolean absorb = absorbNow || quiet || tick < ignoreUntil || tick < pickupUntil || !Layouts.data().autoSort;
         absorbNow = false;
@@ -86,6 +86,6 @@ public final class AutoSort {
         if (!Sorter.goodForAuto(plan)) return;
         boolean moved = !plan.nothingToDo();
         Sorter.execute(mc, plan);
-        if (moved) p.displayClientMessage(Component.literal("KitSort: sorted with '" + plan.layout().name + "'"), true);
+        if (moved) p.sendOverlayMessage(Component.literal("KitSort: sorted with '" + plan.layout().name + "'"));
     }
 }

@@ -6,11 +6,11 @@ import com.mojang.brigadier.arguments.StringArgumentType;
 import com.mojang.brigadier.context.CommandContext;
 import com.mojang.brigadier.suggestion.SuggestionProvider;
 import net.fabricmc.api.ClientModInitializer;
-import net.fabricmc.fabric.api.client.command.v2.ClientCommandManager;
+import net.fabricmc.fabric.api.client.command.v2.ClientCommands;
 import net.fabricmc.fabric.api.client.command.v2.ClientCommandRegistrationCallback;
 import net.fabricmc.fabric.api.client.command.v2.FabricClientCommandSource;
 import net.fabricmc.fabric.api.client.event.lifecycle.v1.ClientTickEvents;
-import net.fabricmc.fabric.api.client.keybinding.v1.KeyBindingHelper;
+import net.fabricmc.fabric.api.client.keymapping.v1.KeyMappingHelper;
 import net.fabricmc.fabric.api.client.screen.v1.ScreenEvents;
 import net.fabricmc.fabric.api.client.screen.v1.ScreenKeyboardEvents;
 import net.minecraft.client.KeyMapping;
@@ -24,7 +24,7 @@ import org.lwjgl.glfw.GLFW;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 
-import static net.fabricmc.fabric.api.client.command.v2.ClientCommandManager.literal;
+import static net.fabricmc.fabric.api.client.command.v2.ClientCommands.literal;
 
 /** KitSort: puts every item of a kit on the slot chosen in a saved layout. */
 public class KitSort implements ClientModInitializer {
@@ -38,15 +38,15 @@ public class KitSort implements ClientModInitializer {
         Layouts.load();
         KeyMapping.Category cat = KeyMapping.Category.register(Identifier.fromNamespaceAndPath("kitsort", "main"));
         // GLFW key codes are physical (US) positions: GLFW_KEY_Y is the key labelled Z on a QWERTZ keyboard.
-        sortKey = KeyBindingHelper.registerKeyBinding(new KeyMapping("key.kitsort.sort", InputConstants.Type.KEYSYM, GLFW.GLFW_KEY_Y, cat));
-        menuKey = KeyBindingHelper.registerKeyBinding(new KeyMapping("key.kitsort.menu", InputConstants.Type.KEYSYM, GLFW.GLFW_KEY_U, cat));
+        sortKey = KeyMappingHelper.registerKeyMapping(new KeyMapping("key.kitsort.sort", InputConstants.Type.KEYSYM, GLFW.GLFW_KEY_Y, cat));
+        menuKey = KeyMappingHelper.registerKeyMapping(new KeyMapping("key.kitsort.menu", InputConstants.Type.KEYSYM, GLFW.GLFW_KEY_U, cat));
 
         ClientTickEvents.END_CLIENT_TICK.register(mc -> {
             while (sortKey.consumeClick()) sortNow(mc);
-            while (menuKey.consumeClick()) mc.setScreen(new KitSortScreen(null));
+            while (menuKey.consumeClick()) mc.gui.setScreen(new KitSortScreen(null));
             if (openMenu) {
                 openMenu = false;
-                mc.setScreen(new KitSortScreen(null));
+                mc.gui.setScreen(new KitSortScreen(null));
             }
             AutoSort.tick(mc);
         });
@@ -60,10 +60,10 @@ public class KitSort implements ClientModInitializer {
                     .executes(ctx -> { openMenu = true; return 1; })
                     .then(literal("sort")
                             .executes(ctx -> { sortNow(Minecraft.getInstance()); return 1; })
-                            .then(ClientCommandManager.argument("layout", StringArgumentType.greedyString()).suggests(names)
+                            .then(ClientCommands.argument("layout", StringArgumentType.greedyString()).suggests(names)
                                     .executes(ctx -> sortWith(ctx))))
                     .then(literal("save")
-                            .then(ClientCommandManager.argument("name", StringArgumentType.greedyString()).suggests(names)
+                            .then(ClientCommands.argument("name", StringArgumentType.greedyString()).suggests(names)
                                     .executes(ctx -> {
                                         String name = StringArgumentType.getString(ctx, "name").trim();
                                         int n = Layouts.saveFrom(ctx.getSource().getPlayer().getInventory(), name);
@@ -71,7 +71,7 @@ public class KitSort implements ClientModInitializer {
                                         return 1;
                                     })))
                     .then(literal("delete")
-                            .then(ClientCommandManager.argument("name", StringArgumentType.greedyString()).suggests(names)
+                            .then(ClientCommands.argument("name", StringArgumentType.greedyString()).suggests(names)
                                     .executes(ctx -> {
                                         String name = StringArgumentType.getString(ctx, "name").trim();
                                         ctx.getSource().sendFeedback(Component.literal(Layouts.delete(name)
@@ -96,10 +96,10 @@ public class KitSort implements ClientModInitializer {
             if (!(screen instanceof InventoryScreen inv)) return;
             Button sort = Button.builder(Component.literal("Sort"), b -> sortNow(mc)).bounds(0, 0, 34, 14)
                     .tooltip(Tooltip.create(Component.literal("Put your items on their layout slots"))).build();
-            Button menu = Button.builder(Component.literal("Layouts"), b -> mc.setScreen(new KitSortScreen(inv))).bounds(0, 0, 44, 14)
+            Button menu = Button.builder(Component.literal("Layouts"), b -> mc.gui.setScreen(new KitSortScreen(inv))).bounds(0, 0, 44, 14)
                     .tooltip(Tooltip.create(Component.literal("Save and manage your layouts"))).build();
-            net.fabricmc.fabric.api.client.screen.v1.Screens.getButtons(screen).add(sort);
-            net.fabricmc.fabric.api.client.screen.v1.Screens.getButtons(screen).add(menu);
+            net.fabricmc.fabric.api.client.screen.v1.Screens.getWidgets(screen).add(sort);
+            net.fabricmc.fabric.api.client.screen.v1.Screens.getWidgets(screen).add(menu);
             Runnable place = () -> {
                 AbstractContainerScreenAccessor a = (AbstractContainerScreenAccessor) inv;
                 int right = a.kitsort$leftPos() + a.kitsort$imageWidth();
@@ -107,10 +107,10 @@ public class KitSort implements ClientModInitializer {
                 sort.setPosition(right - 44 - 36, a.kitsort$topPos() - 16);
             };
             place.run();
-            ScreenEvents.beforeRender(screen).register((s, g, mx, my, d) -> place.run()); // recipe book moves the inventory
+            ScreenEvents.beforeExtract(screen).register((s, g, mx, my, d) -> place.run()); // recipe book moves the inventory
             ScreenKeyboardEvents.afterKeyPress(screen).register((s, key) -> {
                 if (sortKey.matches(key)) sortNow(mc);
-                else if (menuKey.matches(key)) mc.setScreen(new KitSortScreen(inv));
+                else if (menuKey.matches(key)) mc.gui.setScreen(new KitSortScreen(inv));
             });
         });
     }
@@ -132,6 +132,6 @@ public class KitSort implements ClientModInitializer {
 
     static void sortNow(Minecraft mc) {
         if (mc.player == null) return;
-        mc.player.displayClientMessage(Sorter.sort(mc, null), true);
+        mc.player.sendOverlayMessage(Sorter.sort(mc, null));
     }
 }
