@@ -1,7 +1,7 @@
 {
   "required": true,
   "package": "com.johan.kitsort.mixin",
-  "compatibilityLevel": "JAVA_21",
+  "compatibilityLevel": "JAVA_25",
   "client": ["ClientPacketListenerMixin", "AbstractContainerScreenAccessor"],
   "injectors": { "defaultRequire": 1 }
 }
