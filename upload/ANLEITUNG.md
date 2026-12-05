@@ -4,7 +4,7 @@ Alles, was du brauchst, liegt in diesem Ordner (`KitSort/upload/`):
 
 | Datei | Wofür |
 |---|---|
-| `kitsort-1.3.0.jar` (in `/Users/johan/IdeaProjects/`) | Die Mod-Datei zum Hochladen |
+| `kitsort-1.3.1.jar` (in `/Users/johan/IdeaProjects/`) | Die Mod-Datei zum Hochladen |
 | `logo-400.png` | Projekt-Logo / Icon |
 | `SUMMARY.txt` | Kurzbeschreibungen (kurz für CurseForge, länger für Modrinth) |
 | `DESCRIPTION.md` | Lange Beschreibung (Englisch, Markdown) |
@@ -45,7 +45,7 @@ Vorher muss ich noch pushen (Version 1.3.0 ist nur lokal committet). Sag einfach
    - **Source / Issues (falls gefragt):** https://github.com/johanio/KitSort und https://github.com/johanio/KitSort/issues
 4. Projekt speichern.
 5. Im Projekt auf **Upload File**:
-   - **File:** `kitsort-1.3.0.jar`
+   - **File:** `kitsort-1.3.1.jar`
    - **Display name:** KitSort 1.3.0
    - **Release type:** Release
    - **Game versions:** 1.21.11, Loader **Fabric**, Java 21 (falls gefragt), Environment **Client**
@@ -75,7 +75,7 @@ Optional: Unter den Konto-Einstellungen das **Rewards-Programm** aktivieren, wen
    - **Links:** Source = https://github.com/johanio/KitSort, Issues = https://github.com/johanio/KitSort/issues
 4. **Gallery:** die drei Screenshots hochladen (einen als „Featured“ markieren, am besten `screenshot-2-after.png`).
 5. **Versions → Create version:**
-   - Datei `kitsort-1.3.0.jar` hochladen
+   - Datei `kitsort-1.3.1.jar` hochladen
    - **Version number:** 1.3.0, **Name:** KitSort 1.3.0, **Channel:** Release
    - **Loaders:** Fabric, **Game versions:** 1.21.11
    - **Changelog:** Inhalt von `CHANGELOG-1.3.0.md`
