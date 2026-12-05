@@ -13,6 +13,8 @@ Alles, was du brauchst, liegt in diesem Ordner (`KitSort/upload/`):
 
 Die Namen der Felder auf den Webseiten können sich leicht ändern. Wenn etwas anders heißt, nimm das, was am besten passt.
 
+**Drei Minecraft-Versionen:** Es gibt drei Jars: `kitsort-1.3.1+1.21.11.jar`, `kitsort-1.3.1+26.2.jar`, `kitsort-1.3.1+26.3.jar` (alle in `/Users/johan/IdeaProjects/`). Lade jede als **eigene Datei/Version** hoch und wähle jeweils nur die passende Minecraft-Version (1.21.11, 26.2 oder 26.3). Version number auf Modrinth z.B. `1.3.1+26.2`.
+
 ---
 
 ## Schritt 0: GitHub-Repo öffentlich machen
