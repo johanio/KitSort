@@ -20,7 +20,6 @@ import net.minecraft.client.gui.components.Tooltip;
 import net.minecraft.client.gui.screens.inventory.InventoryScreen;
 import net.minecraft.network.chat.Component;
 import net.minecraft.resources.Identifier;
-import org.lwjgl.glfw.GLFW;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 
@@ -37,9 +36,9 @@ public class KitSort implements ClientModInitializer {
     public void onInitializeClient() {
         Layouts.load();
         KeyMapping.Category cat = KeyMapping.Category.register(Identifier.fromNamespaceAndPath("kitsort", "main"));
-        // GLFW key codes are physical (US) positions: GLFW_KEY_Y is the key labelled Z on a QWERTZ keyboard.
-        sortKey = KeyMappingHelper.registerKeyMapping(new KeyMapping("key.kitsort.sort", InputConstants.Type.KEYSYM, GLFW.GLFW_KEY_Y, cat));
-        menuKey = KeyMappingHelper.registerKeyMapping(new KeyMapping("key.kitsort.menu", InputConstants.Type.KEYSYM, GLFW.GLFW_KEY_U, cat));
+        // Key codes are physical (US) positions: KEY_Y is the key labelled Z on a QWERTZ keyboard.
+        sortKey = KeyMappingHelper.registerKeyMapping(new KeyMapping("key.kitsort.sort", InputConstants.Type.KEYBOARD, InputConstants.KEY_Y, cat));
+        menuKey = KeyMappingHelper.registerKeyMapping(new KeyMapping("key.kitsort.menu", InputConstants.Type.KEYBOARD, InputConstants.KEY_U, cat));
 
         ClientTickEvents.END_CLIENT_TICK.register(mc -> {
             while (sortKey.consumeClick()) sortNow(mc);
