@@ -18,7 +18,7 @@ Perfect for PvP servers and practice arenas: grab a kit and it is instantly arra
 - **Matches by item kind:** your sword slot takes any sword (wood to netherite), the same goes for axes, pickaxes, shovels, hoes, spears and armor pieces. Any full building block fits your "blocks" slot. Potions match by effect (splash and normal are separate). Golden and enchanted golden apples count as one kind. If the exact item is there, it wins.
 - **Several layouts:** save one per kit (Sword, Axe, Mace, UHC ...). KitSort picks the layout that fits your current inventory best.
 - **Auto sort:** when a kit arrives (4 or more new items within one second), KitSort sorts by itself. It never reacts to items you pick up from the ground, never while a chest or menu is open, and never on a dimension change. It can be turned off.
-- **Smart extras:** an item that is not in the chosen layout goes to the slot it has in most of your other layouts (e.g. golden apples from your Mace layout). Other items go into free hotbar slots instead of disappearing in your inventory.
+- **Smart extras:** an item that is not in the chosen layout goes to the slot it has in most of your other layouts. Other items go into free hotbar slots instead of disappearing in your inventory.
 - **Hotbar, inventory and offhand.** Armor is left alone.
 - **Client-side only:** works on any server, no server mod needed.
 
@@ -26,11 +26,11 @@ Perfect for PvP servers and practice arenas: grab a kit and it is instantly arra
 
 | Action | Default |
 |---|---|
-| Sort now | **Z** on QWERTZ keyboards (the key next to T), **Y** on QWERTY |
+| Sort now | **Y** on QWERTY keyboards, **Z** on QWERTZ (the same key) |
 | Open the layouts menu | **U** |
 | Buttons | **Sort** and **Layouts** above your inventory |
 
-Keys can be changed in *Options → Controls → KitSort*.
+Keys can be changed in *Options > Controls > KitSort*.
 
 ## Commands
 
