@@ -16,11 +16,15 @@ import net.minecraft.world.level.block.TntBlock;
 /**
  * Decides which items count as "the same kind" for a layout slot.
  * Swords, axes, pickaxes, shovels, hoes, spears and armor pieces match across materials,
- * every full building block counts as "blocks", potions match by item (normal/splash/lingering) and effect,
+ * every full building block counts as "blocks" (except respawn anchor, glowstone, obsidian and crying obsidian), potions match by item (normal/splash/lingering) and effect,
  * golden and enchanted golden apples are one kind. Everything else matches by item.
  */
 public final class ItemKinds {
     private ItemKinds() {}
+
+    /** Full blocks that only match themselves (crystal PvP), not any building block. */
+    static final java.util.Set<String> OWN_KIND_BLOCKS = java.util.Set.of(
+            "minecraft:respawn_anchor", "minecraft:glowstone", "minecraft:obsidian", "minecraft:crying_obsidian");
 
     /** The exact item id, e.g. "minecraft:diamond_sword". */
     public static String itemId(ItemStack stack) {
@@ -53,7 +57,7 @@ public final class ItemKinds {
     static boolean isBuildingBlock(ItemStack stack) {
         if (!(stack.getItem() instanceof BlockItem bi)) return false;
         Block block = bi.getBlock();
-        if (block instanceof EntityBlock || block instanceof TntBlock) return false;
+        if (block instanceof EntityBlock || block instanceof TntBlock || OWN_KIND_BLOCKS.contains(itemId(stack))) return false;
         try {
             return block.defaultBlockState().isCollisionShapeFullBlock(EmptyBlockGetter.INSTANCE, BlockPos.ZERO);
         } catch (RuntimeException e) {

@@ -1,6 +1,8 @@
 package com.johan.kitsort;
 
 import com.johan.kitsort.mixin.AbstractContainerScreenAccessor;
+import com.johan.kitsort.mixin.RecipeBookComponentAccessor;
+import com.johan.kitsort.mixin.RecipeBookScreenAccessor;
 import com.mojang.blaze3d.platform.InputConstants;
 import com.mojang.brigadier.arguments.StringArgumentType;
 import com.mojang.brigadier.context.CommandContext;
@@ -17,6 +19,7 @@ import net.minecraft.client.KeyMapping;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.gui.components.Button;
 import net.minecraft.client.gui.components.Tooltip;
+import net.minecraft.client.gui.screens.inventory.AbstractRecipeBookScreen;
 import net.minecraft.client.gui.screens.inventory.InventoryScreen;
 import net.minecraft.network.chat.Component;
 import net.minecraft.resources.Identifier;
@@ -47,6 +50,7 @@ public class KitSort implements ClientModInitializer {
                 openMenu = false;
                 mc.gui.setScreen(new KitSortScreen(null));
             }
+            Sorter.tickQueue(mc);
             AutoSort.tick(mc);
         });
 
@@ -108,10 +112,24 @@ public class KitSort implements ClientModInitializer {
             place.run();
             ScreenEvents.beforeExtract(screen).register((s, g, mx, my, d) -> place.run()); // recipe book moves the inventory
             ScreenKeyboardEvents.afterKeyPress(screen).register((s, key) -> {
+                if (typing(s)) return; // e.g. the recipe book search: the key is a letter there
                 if (sortKey.matches(key)) sortNow(mc);
                 else if (menuKey.matches(key)) mc.gui.setScreen(new KitSortScreen(inv));
             });
         });
+    }
+
+    /** A text field of the screen has the focus (the recipe book search or another edit box). */
+    static boolean typing(net.minecraft.client.gui.screens.Screen s) {
+        if (s.getFocused() instanceof net.minecraft.client.gui.components.EditBox e && e.isFocused()) return true;
+        if (s instanceof AbstractRecipeBookScreen<?> rb) {
+            var book = ((RecipeBookScreenAccessor) rb).kitsort$recipeBook();
+            if (book != null && book.isVisible()) {
+                var search = ((RecipeBookComponentAccessor) book).kitsort$searchBox();
+                return search != null && search.isFocused();
+            }
+        }
+        return false;
     }
 
     private static int setAuto(CommandContext<FabricClientCommandSource> ctx, boolean on) {
