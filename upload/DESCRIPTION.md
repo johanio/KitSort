@@ -15,10 +15,12 @@ Perfect for PvP servers and practice arenas: grab a kit and it is instantly arra
 ## Features
 
 - **Layouts from your inventory:** no complicated editor, just save what you already have.
-- **Matches by item kind:** your sword slot takes any sword (wood to netherite), the same goes for axes, pickaxes, shovels, hoes, spears and armor pieces. Any full building block fits your "blocks" slot. Potions match by effect (splash and normal are separate). Golden and enchanted golden apples count as one kind. If the exact item is there, it wins.
+- **Matches by item kind:** your sword slot takes any sword (wood to netherite), the same goes for axes, pickaxes, shovels, hoes, spears and armor pieces. Any full building block fits your "blocks" slot (crystal blocks like obsidian, glowstone and respawn anchors only match themselves). Potions match by effect (splash and normal are separate). Golden and enchanted golden apples count as one kind. If the exact item is there, it wins.
 - **Several layouts:** save one per kit (Sword, Axe, Mace, UHC ...). KitSort picks the layout that fits your current inventory best.
-- **Auto sort:** when a kit arrives (4 or more new items within one second), KitSort sorts by itself. It never reacts to items you pick up from the ground, never while a chest or menu is open, and never on a dimension change. It can be turned off.
+- **Auto sort:** when a kit arrives (4 or more new items within one second), KitSort sorts by itself. It also works for kits picked in a server menu. It never reacts to items you pick up from the ground, items you take out of a chest, a dimension change or the inventory sent when you join. It can be turned off.
 - **Smart extras:** an item that is not in the chosen layout goes to the slot it has in most of your other layouts. Other items go into free hotbar slots instead of disappearing in your inventory.
+- **Same items stay together:** with fewer stacks than saved, the hotbar slot is filled first and the next stack goes right next to it. Extra stacks lie next to the others, and only one stack per item takes a hotbar slot while other items still need room.
+- **Anticheat-safe mode:** switch *Speed* in the layouts menu from *Instant* to *Safe*. KitSort then sends one click every 2 ticks, like a human sorting by hand (takes a second or two).
 - **Hotbar, inventory and offhand.** Armor is left alone.
 - **Client-side only:** works on any server, no server mod needed.
 
@@ -43,7 +45,7 @@ Keys can be changed in *Options > Controls > KitSort*.
 
 ## Please note
 
-KitSort moves items with fast slot swaps, like pressing the number keys over slots very quickly. **Some servers do not allow mods that move items automatically. Check the rules of your server before using it.**
+KitSort moves items with slot swaps, like pressing the number keys over slots. In *Instant* mode this happens very quickly; *Safe* mode spreads the clicks out. **Some servers do not allow mods that move items automatically. Check the rules of your server before using it.**
 
 ## Requirements
 
