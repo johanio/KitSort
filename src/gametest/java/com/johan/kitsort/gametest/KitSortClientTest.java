@@ -361,6 +361,75 @@ public class KitSortClientTest implements FabricClientGameTest {
                 System.out.println("KITSORT-TEST before: " + calm + ", after refills and hand swaps: " + stillCalm);
                 check("mace".equals(calm.get(9)) && calm.equals(stillCalm), "refilling one slot and swapping hands did not sort");
 
+                // 11. crystal blocks only match themselves, other full blocks are "blocks"
+                check(ctx.computeOnClient(mc -> "minecraft:obsidian".equals(com.johan.kitsort.ItemKinds.kind(new ItemStack(Items.OBSIDIAN)))
+                        && "minecraft:respawn_anchor".equals(com.johan.kitsort.ItemKinds.kind(new ItemStack(Items.RESPAWN_ANCHOR)))
+                        && "minecraft:glowstone".equals(com.johan.kitsort.ItemKinds.kind(new ItemStack(Items.GLOWSTONE)))
+                        && "blocks".equals(com.johan.kitsort.ItemKinds.kind(new ItemStack(Items.COBBLESTONE)))), "obsidian, anchor, glowstone are no building blocks");
+
+                // 12. typing Z in the recipe book search does not sort, the key outside the search does
+                ctx.runOnClient(mc -> Layouts.data().autoSort = false);
+                server.runOnServer(KitSortClientTest::giveKit);
+                ctx.waitTicks(20);
+                Map<Integer, String> unsorted = ctx.computeOnClient(mc -> snapshot(mc.player.getInventory()));
+                ctx.runOnClient(mc -> {
+                    InventoryScreen inv = new InventoryScreen(mc.player);
+                    mc.setScreen(inv);
+                    var book = ((com.johan.kitsort.mixin.RecipeBookScreenAccessor) inv).kitsort$recipeBook();
+                    if (!book.isVisible()) book.toggleVisibility();
+                    ((com.johan.kitsort.mixin.RecipeBookComponentAccessor) book).kitsort$searchBox().setFocused(true);
+                });
+                ctx.waitTicks(5);
+                ctx.getInput().pressKey(KitSort.sortKey);
+                ctx.waitTicks(10);
+                check(ctx.computeOnClient(mc -> mc.screen instanceof InventoryScreen), "inventory still open");
+                check(unsorted.equals(ctx.computeOnClient(mc -> snapshot(mc.player.getInventory()))), "Z typed in the recipe book search did not sort");
+                ctx.runOnClient(mc -> {
+                    var book = ((com.johan.kitsort.mixin.RecipeBookScreenAccessor) mc.screen).kitsort$recipeBook();
+                    ((com.johan.kitsort.mixin.RecipeBookComponentAccessor) book).kitsort$searchBox().setFocused(false);
+                    if (book.isVisible()) book.toggleVisibility();
+                });
+                ctx.waitTicks(5);
+                ctx.getInput().pressKey(KitSort.sortKey);
+                ctx.waitTicks(10);
+                check(sorted(ctx.computeOnClient(mc -> snapshot(mc.player.getInventory()))), "Z in the inventory without the search sorts");
+                ctx.runOnClient(mc -> { mc.setScreen(null); Layouts.data().autoSort = true; });
+                ctx.waitTicks(30);
+
+                // 13. a kit chosen in a server menu: sorted when the menu closes right after the items came,
+                //     not when the items came long before (taking things out of a chest)
+                for (int round = 0; round < 2; round++) {
+                    final boolean quick = round == 0;
+                    ctx.runOnClient(mc -> com.johan.kitsort.Sorter.execute(mc, new com.johan.kitsort.Sorter.Plan(Layouts.find("Sword PvP"), new java.util.LinkedHashMap<>(Map.of(0, 1)), 1)));
+                    ctx.waitTicks(30);
+                    server.runOnServer(s -> player(s).openMenu(new net.minecraft.world.SimpleMenuProvider(
+                            (id, inv, pl) -> net.minecraft.world.inventory.ChestMenu.threeRows(id, inv), net.minecraft.network.chat.Component.literal("Kits"))));
+                    ctx.waitTicks(10);
+                    check(ctx.computeOnClient(mc -> mc.player.containerMenu != mc.player.inventoryMenu), "server menu open");
+                    server.runOnServer(KitSortClientTest::giveKit);
+                    ctx.waitTicks(quick ? 1 : 40);
+                    server.runOnServer(s -> player(s).closeContainer());
+                    ctx.waitTicks(40);
+                    Map<Integer, String> menuKit = ctx.computeOnClient(mc -> snapshot(mc.player.getInventory()));
+                    System.out.println("KITSORT-TEST menu kit (" + (quick ? "closed right after" : "closed later") + "): " + menuKit);
+                    check(sorted(menuKit) == quick, quick ? "kit from a server menu sorted when the menu closed" : "items long before closing a menu do not sort");
+                }
+
+                // 14. anticheat-safe mode: one click every 2 ticks, same result
+                ctx.runOnClient(mc -> Layouts.data().safeClicks = true);
+                server.runOnServer(s -> player(s).getInventory().clearContent());
+                ctx.waitTicks(30);
+                server.runOnServer(KitSortClientTest::giveKit);
+                ctx.waitTicks(14);
+                boolean early = sorted(ctx.computeOnClient(mc -> snapshot(mc.player.getInventory())));
+                ctx.waitTicks(100);
+                Map<Integer, String> safe = ctx.computeOnClient(mc -> snapshot(mc.player.getInventory()));
+                System.out.println("KITSORT-TEST safe mode: " + safe);
+                check(!early, "safe mode takes its time");
+                check(sorted(safe), "safe mode sorted the kit");
+                check(safe.equals(server.computeOnServer(s -> snapshot(player(s).getInventory()))), "server agrees (safe mode)");
+                ctx.runOnClient(mc -> Layouts.data().safeClicks = false);
+
                 // 7. screenshots for the project page: before / after sorting, layouts menu
                 server.runCommand("effect give @a minecraft:resistance 120 255 true");
                 server.runCommand("execute as @a in minecraft:overworld run tp @s 0 100 0");
@@ -382,6 +451,26 @@ public class KitSortClientTest implements FabricClientGameTest {
                 ctx.takeScreenshot("kitsort-04-menu");
                 ctx.runOnClient(mc -> { mc.setScreen(null); Layouts.data().autoSort = true; });
                 ctx.waitTicks(5);
+                // leave with an unsorted inventory
+                server.runOnServer(KitSortClientTest::giveKit);
+                ctx.waitTicks(40);
+                ctx.runOnClient(mc -> com.johan.kitsort.Sorter.execute(mc, new com.johan.kitsort.Sorter.Plan(Layouts.find("Sword PvP"), new java.util.LinkedHashMap<>(Map.of(0, 1)), 1)));
+                ctx.waitTicks(30);
+            }
+            // 15. joining again: the inventory the server sends first is no kit, a kit right after it is
+            try (TestServerConnection conn = server.connect()) {
+                ctx.waitTicks(60);
+                Map<Integer, String> rejoined = ctx.computeOnClient(mc -> snapshot(mc.player.getInventory()));
+                System.out.println("KITSORT-TEST after joining again: " + rejoined);
+                check(rejoined.size() > 5 && !sorted(rejoined), "the inventory sent on joining was not sorted");
+            }
+            try (TestServerConnection conn = server.connect()) {
+                ctx.waitTicks(5);
+                server.runOnServer(KitSortClientTest::giveKit);
+                ctx.waitTicks(40);
+                Map<Integer, String> joinKit = ctx.computeOnClient(mc -> snapshot(mc.player.getInventory()));
+                System.out.println("KITSORT-TEST kit right after joining: " + joinKit);
+                check(sorted(joinKit), "a kit right after joining is sorted");
             }
         }
     }

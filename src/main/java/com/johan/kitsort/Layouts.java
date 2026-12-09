@@ -41,6 +41,8 @@ public final class Layouts {
 
     public static final class Data {
         public boolean autoSort = true;
+        /** Anticheat-safe: one click every 2 ticks instead of all moves at once. */
+        public boolean safeClicks = false;
         public List<Layout> layouts = new ArrayList<>();
     }
 
@@ -65,6 +67,11 @@ public final class Layouts {
             if (d != null) {
                 if (d.layouts == null) d.layouts = new ArrayList<>();
                 d.layouts.removeIf(l -> l == null || l.name == null || l.entries == null);
+                for (Layout l : d.layouts) {
+                    l.entries.removeIf(e -> e == null || e.item == null || e.kind == null);
+                    // since 1.3.3 these blocks are no "blocks" any more but only match themselves
+                    for (Entry e : l.entries) if ("blocks".equals(e.kind) && ItemKinds.OWN_KIND_BLOCKS.contains(e.item)) e.kind = e.item;
+                }
                 data = d;
             }
         } catch (IOException | RuntimeException e) {

@@ -403,6 +403,8 @@ public final class Sorter {
     public static Component sort(Minecraft mc, Layouts.Layout only) {
         if (Layouts.data().layouts.isEmpty())
             return Component.literal("KitSort: no layout saved yet. Sort your inventory and use /kitsort save <name>.");
+        if (mc.player != null && !mc.player.inventoryMenu.getCarried().isEmpty() && mc.player.containerMenu == mc.player.inventoryMenu)
+            return Component.literal("KitSort: put down the item on your cursor first.");
         if (!canSort(mc)) return Component.literal("KitSort: can't sort right now (close the container first).");
         Inventory inv = mc.player.getInventory();
         Plan plan = only != null ? plan(inv, only) : best(inv);
@@ -411,23 +413,61 @@ public final class Sorter {
         return Component.literal("KitSort: sorted with '" + plan.layout().name + "' (" + plan.matched() + "/" + plan.layout().entries.size() + " slots)");
     }
 
-    /** Performs the moves of a plan with SWAP clicks. */
+    /** Clicks still to send in the anticheat-safe mode: {inventory slot, button}. */
+    private static final java.util.ArrayDeque<int[]> queue = new java.util.ArrayDeque<>();
+    private static int queueTick;
+
+    /** The anticheat-safe mode is still sending the clicks of a sort. */
+    public static boolean busy() {
+        return !queue.isEmpty();
+    }
+
+    /**
+     * Performs the moves of a plan with SWAP clicks: all at once, or in the anticheat-safe mode
+     * one click every 2 ticks (see {@link #tickQueue}).
+     */
     public static void execute(Minecraft mc, Plan plan) {
         plan.layout().lastUsed = System.currentTimeMillis();
         Layouts.save();
+        queue.clear();
         if (plan.nothingToDo()) return;
         // where[id] = slot currently holding the item that started in slot id
         int[] where = new int[41], at = new int[41];
         for (int i = 0; i < 41; i++) { where[i] = i; at[i] = i; }
+        List<int[]> clicks = new ArrayList<>();
         for (var m : plan.moves().entrySet()) {
             int target = m.getKey(), from = where[m.getValue()];
             if (from == target) continue;
-            swap(mc, from, target);
+            swap(clicks, from, target);
             int a = at[from], b = at[target];
             at[from] = b; at[target] = a;
             where[a] = target; where[b] = from;
         }
+        if (Layouts.data().safeClicks) {
+            queue.addAll(clicks);
+            queueTick = 0;
+        } else {
+            for (int[] c : clicks) click(mc, c[0], c[1]);
+        }
         AutoSort.sortedNow();
+    }
+
+    /**
+     * Sends the next queued click every second tick. Stops when a container opens or the player dies,
+     * waits while an item is on the cursor. Swaps never lose an item, even if the inventory changed meanwhile.
+     */
+    static void tickQueue(Minecraft mc) {
+        if (queue.isEmpty()) return;
+        LocalPlayer p = mc.player;
+        if (p == null || mc.gameMode == null || !p.isAlive() || p.isSpectator() || p.containerMenu != p.inventoryMenu) {
+            queue.clear();
+            return;
+        }
+        if (!p.inventoryMenu.getCarried().isEmpty()) return;
+        if (queueTick++ % 2 != 0) return;
+        int[] c = queue.pollFirst();
+        click(mc, c[0], c[1]);
+        if (queue.isEmpty()) AutoSort.sortedNow();
     }
 
     private static boolean direct(int slot) {
@@ -441,13 +481,13 @@ public final class Sorter {
     }
 
     /** Swaps two inventory slots. Two main-inventory slots go through the first hotbar slot, which ends up unchanged. */
-    static void swap(Minecraft mc, int a, int b) {
-        if (direct(b)) click(mc, a, b);
-        else if (direct(a)) click(mc, b, a);
+    static void swap(List<int[]> clicks, int a, int b) {
+        if (direct(b)) clicks.add(new int[]{a, b});
+        else if (direct(a)) clicks.add(new int[]{b, a});
         else {
-            click(mc, a, 0);
-            click(mc, b, 0);
-            click(mc, a, 0);
+            clicks.add(new int[]{a, 0});
+            clicks.add(new int[]{b, 0});
+            clicks.add(new int[]{a, 0});
         }
     }
 

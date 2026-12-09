@@ -111,10 +111,21 @@ public class KitSortScreen extends Screen {
             Layouts.save();
             b.setMessage(autoLabel());
         }).tooltip(Tooltip.create(Component.literal("Sorts by itself when 4 or more new items arrive at once (a kit). Never for items picked up from the ground.")))
-                .bounds(listX, ry, 114, 20).build());
+                .bounds(listX, ry, 86, 20).build());
+        addRenderableWidget(Button.builder(speedLabel(), b -> {
+            Layouts.data().safeClicks = !Layouts.data().safeClicks;
+            Layouts.save();
+            b.setMessage(speedLabel());
+        }).tooltip(Tooltip.create(Component.literal("Instant: all moves at once. Safe: one click every 2 ticks, "
+                        + "so anticheats see normal clicking (takes a second or two).")))
+                .bounds(listX + 88, ry, 86, 20).build());
         addRenderableWidget(Button.builder(Component.literal("Sort now"), b -> status = Sorter.sort(minecraft, null))
-                .bounds(listX + 118, ry, 114, 20).build());
-        addRenderableWidget(Button.builder(Component.literal("Done"), b -> onClose()).bounds(listX + 236, ry, 114, 20).build());
+                .bounds(listX + 176, ry, 86, 20).build());
+        addRenderableWidget(Button.builder(Component.literal("Done"), b -> onClose()).bounds(listX + 264, ry, 86, 20).build());
+    }
+
+    private static Component speedLabel() {
+        return Component.literal("Speed: " + (Layouts.data().safeClicks ? "Safe" : "Instant"));
     }
 
     private static Component autoLabel() {
