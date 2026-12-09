@@ -273,6 +273,94 @@ public class KitSortClientTest implements FabricClientGameTest {
                 check("golden_apple".equals(two.get(7)) && "golden_apple".equals(two.get(34)), "two apple stacks on 7 and 34");
 
 
+                server.runCommand("effect give @a minecraft:resistance 600 255 true");
+                server.runCommand("execute as @a in minecraft:overworld run tp @s 0 100 0");
+                ctx.waitTicks(40);
+
+                // 9. stacks of one kind stay together: 2 of 3 wind charges -> hotbar and the slot above it;
+                //    a full hotbar: the second bread in the hotbar makes room for the flint, breads lie next to each other
+                ctx.runOnClient(mc -> Layouts.data().layouts.add(layout("Wind", 0, Items.MACE, 1, Items.WIND_CHARGE, 2, Items.DIAMOND_SWORD,
+                        10, Items.WIND_CHARGE, 28, Items.WIND_CHARGE)));
+                server.runOnServer(s -> {
+                    Inventory inv = player(s).getInventory();
+                    inv.clearContent();
+                    inv.setItem(0, new ItemStack(Items.BREAD, 5));
+                    inv.setItem(3, new ItemStack(Items.BREAD, 5));
+                    inv.setItem(4, new ItemStack(Items.BREAD, 5));
+                    inv.setItem(5, new ItemStack(Items.FISHING_ROD));
+                    inv.setItem(6, new ItemStack(Items.SHEARS));
+                    inv.setItem(7, new ItemStack(Items.COMPASS));
+                    inv.setItem(8, new ItemStack(Items.CLOCK));
+                    inv.setItem(9, new ItemStack(Items.MACE));
+                    inv.setItem(12, new ItemStack(Items.DIAMOND_SWORD));
+                    inv.setItem(15, new ItemStack(Items.WIND_CHARGE, 16));
+                    inv.setItem(20, new ItemStack(Items.WIND_CHARGE, 16));
+                    inv.setItem(25, new ItemStack(Items.FLINT_AND_STEEL));
+                    inv.setItem(33, new ItemStack(Items.BREAD, 5));
+                });
+                ctx.waitTicks(40);
+                Map<Integer, String> wind = ctx.computeOnClient(mc -> snapshot(mc.player.getInventory()));
+                System.out.println("KITSORT-TEST together: " + wind);
+                check("mace".equals(wind.get(0)) && "diamond_sword".equals(wind.get(2)), "Wind kit sorted");
+                check("wind_charge".equals(wind.get(1)) && "wind_charge".equals(wind.get(28)) && !wind.containsKey(10), "2 of 3 wind charges: hotbar and the closest wind charge slot");
+                check("flint_and_steel".equals(wind.get(4)), "second bread in the hotbar made room for the flint");
+                check("bread".equals(wind.get(3)) && "bread".equals(wind.get(29)) && "bread".equals(wind.get(30)) && "bread".equals(wind.get(31)), "breads lie together");
+                check(wind.equals(server.computeOnServer(s -> snapshot(player(s).getInventory()))), "server agrees (together)");
+
+                // 9b. a fourth wind charge stack (surplus) goes next to the others
+                server.runOnServer(s -> {
+                    Inventory inv = player(s).getInventory();
+                    inv.clearContent();
+                    inv.setItem(9, new ItemStack(Items.MACE));
+                    inv.setItem(12, new ItemStack(Items.DIAMOND_SWORD));
+                    inv.setItem(15, new ItemStack(Items.WIND_CHARGE, 16));
+                    inv.setItem(20, new ItemStack(Items.WIND_CHARGE, 16));
+                    inv.setItem(24, new ItemStack(Items.WIND_CHARGE, 16));
+                    inv.setItem(35, new ItemStack(Items.WIND_CHARGE, 16));
+                });
+                ctx.waitTicks(40);
+                Map<Integer, String> four = ctx.computeOnClient(mc -> snapshot(mc.player.getInventory()));
+                System.out.println("KITSORT-TEST four wind charges: " + four);
+                check("wind_charge".equals(four.get(1)) && "wind_charge".equals(four.get(10)) && "wind_charge".equals(four.get(28)), "3 wind charges on their slots");
+                int extra = -1;
+                for (var e : four.entrySet()) if ("wind_charge".equals(e.getValue()) && e.getKey() != 1 && e.getKey() != 10 && e.getKey() != 28) extra = e.getKey();
+                check(extra == 27 || extra == 29 || extra == 19 || extra == 9 || extra == 11, "surplus wind charge next to the others (slot " + extra + ")");
+
+                // 10. no auto sort without a kit: one slot refilled again and again, main hand and offhand swapped (F) again and again
+                ctx.runOnClient(mc -> Layouts.data().autoSort = false);
+                server.runOnServer(s -> {
+                    Inventory inv = player(s).getInventory();
+                    inv.clearContent();
+                    inv.setItem(0, new ItemStack(Items.COBBLESTONE, 10));
+                    inv.setItem(9, new ItemStack(Items.MACE));
+                    inv.setItem(12, new ItemStack(Items.DIAMOND_SWORD));
+                    inv.setItem(15, new ItemStack(Items.WIND_CHARGE, 16));
+                    inv.setItem(40, new ItemStack(Items.SHIELD));
+                });
+                ctx.waitTicks(30);
+                ctx.runOnClient(mc -> Layouts.data().autoSort = true);
+                ctx.waitTicks(30);
+                Map<Integer, String> calm = ctx.computeOnClient(mc -> snapshot(mc.player.getInventory()));
+                ctx.runOnClient(mc -> mc.player.getInventory().setSelectedSlot(0));
+                for (int i = 0; i < 8; i++) {
+                    final int n = i;
+                    server.runOnServer(s -> player(s).getInventory().getItem(0).setCount(10 + n)); // a server refilling blocks
+                    ctx.waitTicks(2);
+                }
+                for (int i = 0; i < 6; i++) {
+                    server.runOnServer(s -> {
+                        Inventory inv = player(s).getInventory();
+                        ItemStack a = inv.getItem(0), b = inv.getItem(40);
+                        inv.setItem(0, b);
+                        inv.setItem(40, a);
+                    });
+                    ctx.waitTicks(3);
+                }
+                ctx.waitTicks(40);
+                Map<Integer, String> stillCalm = ctx.computeOnClient(mc -> snapshot(mc.player.getInventory()));
+                System.out.println("KITSORT-TEST before: " + calm + ", after refills and hand swaps: " + stillCalm);
+                check("mace".equals(calm.get(9)) && calm.equals(stillCalm), "refilling one slot and swapping hands did not sort");
+
                 // 7. screenshots for the project page: before / after sorting, layouts menu
                 server.runCommand("effect give @a minecraft:resistance 120 255 true");
                 server.runCommand("execute as @a in minecraft:overworld run tp @s 0 100 0");
