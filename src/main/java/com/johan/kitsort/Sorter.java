@@ -7,6 +7,7 @@ import net.minecraft.world.entity.player.Inventory;
 import net.minecraft.world.inventory.ClickType;
 import net.minecraft.world.item.ItemStack;
 
+import java.util.ArrayList;
 import java.util.HashMap;
 import java.util.LinkedHashMap;
 import java.util.List;
@@ -73,18 +74,75 @@ public final class Sorter {
             }
         }
         int matched = assign.size();
+        regroup(layout, assign, items);
         placeForeign(layout, assign, kinds);
         return new Plan(layout, assign, matched);
+    }
+
+    /**
+     * When there are fewer stacks of a kind than the layout has slots for it, the stacks take the hotbar slots of that kind
+     * first and then the slots closest to the ones already taken, so stacks of one kind stay together.
+     */
+    private static void regroup(Layouts.Layout layout, Map<Integer, Integer> assign, Map<Integer, String> items) {
+        Map<String, List<Layouts.Entry>> byKind = new LinkedHashMap<>();
+        for (Layouts.Entry e : layout.entries) byKind.computeIfAbsent(e.kind, k -> new ArrayList<>()).add(e);
+        for (List<Layouts.Entry> es : byKind.values()) {
+            List<Integer> sources = new ArrayList<>();
+            Map<Integer, Layouts.Entry> open = new LinkedHashMap<>();
+            for (Layouts.Entry e : es) {
+                open.put(e.slot, e);
+                if (assign.containsKey(e.slot)) sources.add(assign.get(e.slot));
+            }
+            if (sources.isEmpty() || sources.size() == es.size()) continue;
+            List<Integer> targets = new ArrayList<>();
+            while (targets.size() < sources.size()) {
+                int best = -1;
+                for (int s : open.keySet()) if (best < 0 || rank(s, targets) < rank(best, targets)) best = s;
+                targets.add(best);
+                open.remove(best);
+            }
+            for (Layouts.Entry e : es) assign.remove(e.slot);
+            List<Integer> left = new ArrayList<>(sources);
+            List<Integer> todo = new ArrayList<>(targets);
+            for (int t : targets) if (left.remove((Integer) t)) { assign.put(t, t); todo.remove((Integer) t); }
+            for (int round = 0; round < 2; round++)
+                for (java.util.Iterator<Integer> it = todo.iterator(); it.hasNext(); ) {
+                    int t = it.next();
+                    Layouts.Entry e = byKindEntry(es, t);
+                    for (int src : left) {
+                        if (round == 0 && !(e.item + "|" + e.kind).equals(items.get(src))) continue;
+                        assign.put(t, src);
+                        left.remove((Integer) src);
+                        it.remove();
+                        break;
+                    }
+                }
+        }
+    }
+
+    private static Layouts.Entry byKindEntry(List<Layouts.Entry> es, int slot) {
+        for (Layouts.Entry e : es) if (e.slot == slot) return e;
+        throw new IllegalStateException();
+    }
+
+    /** Order for filling the slots of one kind: hotbar, offhand, then the slot closest to the ones taken. */
+    private static long rank(int s, List<Integer> taken) {
+        if (s < 9) return s;
+        if (s == Layouts.OFFHAND) return 9;
+        long d = taken.isEmpty() ? 0 : distTo(s, taken);
+        return 100_000L + d * 1000 + (3 - row(s)) * 100L + s;
     }
 
     /**
      * Items whose kind is not in the layout at all ("foreign" items), after the kit moves:
      * 1. a foreign item goes to the slot where it lies in most of the other layouts (ties: the layout used last),
      *    unless the kit puts an item there; a foreign item without such a slot that lies there makes room;
-     * 2. foreign items already in the hotbar (or offhand) stay;
-     * 3. the rest go into free hotbar slots: first the ones pushed out of the hotbar/offhand, then the ones from above.
-     *    Free hotbar slots without a layout entry are used before layout slots whose item is missing.
-     * Surplus kit items (e.g. a second pearl stack) stay where they are.
+     * 2. every other foreign kind gets one stack into the hotbar (one already there stays): first the kinds pushed out
+     *    of the hotbar/offhand, then the ones from above. Free hotbar slots without a layout entry are used before layout
+     *    slots whose item is missing; without a free slot, a second stack of another kind (or a surplus kit stack) makes room;
+     * 3. further stacks of a foreign kind go into the hotbar only if there is still room;
+     * 4. all other stacks, surplus kit stacks too (e.g. a fourth wind charge stack), go to the empty inventory slot
+     *    closest to the stacks of their kind, so the same items always lie together.
      */
     private static void placeForeign(Layouts.Layout layout, Map<Integer, Integer> moves, Map<Integer, String> kinds) {
         java.util.Set<String> kitKinds = new java.util.HashSet<>();
@@ -127,25 +185,154 @@ public final class Sorter {
             }
         }
 
-        // 2./3. the others
-        java.util.List<Integer> pushedOut = new java.util.ArrayList<>(), fromAbove = new java.util.ArrayList<>();
-        for (int s : foreign) {
-            if (placed.contains(s)) continue;
-            int cur = where[s];
-            if (cur < 9 || cur == Layouts.OFFHAND) continue; // in the hotbar or offhand: stays
-            if (s < 9 || s == Layouts.OFFHAND) pushedOut.add(s);
-            else fromAbove.add(s);
+        // leftovers: foreign items not placed yet and surplus kit items, grouped by kind (slot order)
+        Map<String, List<Integer>> groups = new LinkedHashMap<>();
+        Map<String, List<Integer>> anchors = new HashMap<>(); // where the kit and the wished slots put each kind
+        for (int s : Layouts.slots()) {
+            String k = kinds.get(s);
+            if (k == null) continue;
+            if (moves.containsValue(s) || placed.contains(s)) anchors.computeIfAbsent(k, x -> new ArrayList<>()).add(where[s]);
+            else groups.computeIfAbsent(k, x -> new ArrayList<>()).add(s);
         }
         java.util.List<Integer> free = new java.util.ArrayList<>();
         for (int pass = 0; pass < 2; pass++)
             for (int h = 0; h < 9; h++)
                 if (!kitTargets.contains(h) && at[h] < 0 && layoutSlots.contains(h) == (pass == 1)) free.add(h);
-        java.util.List<Integer> todo = new java.util.ArrayList<>(pushedOut);
-        todo.addAll(fromAbove);
-        for (int i = 0; i < todo.size() && i < free.size(); i++) {
-            moves.put(free.get(i), todo.get(i));
-            simSwap(at, where, free.get(i), todo.get(i));
+
+        // 2. every foreign kind gets one stack into the hotbar: pushed-out kinds first, then the ones from above.
+        //    Without a free hotbar slot, a second stack of another kind (or a surplus kit stack) makes room.
+        List<String> need = new ArrayList<>();
+        for (var g : groups.entrySet()) {
+            if (kitKinds.contains(g.getKey()) || hasHot(anchors.get(g.getKey()))) continue;
+            boolean hot = false;
+            for (int s : g.getValue()) hot |= hot(where[s]);
+            if (!hot) need.add(g.getKey());
         }
+        need.sort(java.util.Comparator.comparingInt(k -> pushedOut(groups.get(k)) ? 0 : 1));
+        for (String k : need) {
+            List<Integer> g = groups.get(k);
+            int head = g.get(0);
+            for (int s : g) if (s < 9 || s == Layouts.OFFHAND) { head = s; break; }
+            int h;
+            if (!free.isEmpty()) h = free.remove(0);
+            else {
+                int spare = spare(groups, anchors, kitKinds, where);
+                if (spare < 0) continue;
+                String sk = kinds.get(spare);
+                int dest = nearestFree(at, layoutSlots, positions(groups.get(sk), anchors.get(sk), where, spare), -1);
+                if (dest < 0) continue;
+                h = where[spare];
+                moves.put(dest, spare);
+                simSwap(at, where, dest, spare);
+            }
+            moves.put(h, head);
+            simSwap(at, where, h, head);
+        }
+
+        // 3. more stacks of a foreign kind go into the hotbar only if there is still room, next to their kind
+        java.util.List<Integer> rest = new java.util.ArrayList<>();
+        for (var g : groups.entrySet())
+            if (!kitKinds.contains(g.getKey())) for (int s : g.getValue()) if (!hot(where[s])) rest.add(s);
+        rest.sort(java.util.Comparator.comparingInt(s -> s < 9 || s == Layouts.OFFHAND ? 0 : 1));
+        for (int s : rest) {
+            if (free.isEmpty()) break;
+            List<Integer> near = positions(groups.get(kinds.get(s)), anchors.get(kinds.get(s)), where, s);
+            int h = free.get(0);
+            for (int f : free) {
+                int c = Boolean.compare(layoutSlots.contains(f), layoutSlots.contains(h));
+                if (c < 0 || (c == 0 && distTo(f, near) < distTo(h, near))) h = f;
+            }
+            free.remove((Integer) h);
+            moves.put(h, s);
+            simSwap(at, where, h, s);
+        }
+
+        // 4. the other stacks lie in the inventory as close as possible to the stacks of their kind
+        for (var g : groups.entrySet()) {
+            List<Integer> todo = new ArrayList<>();
+            for (int s : g.getValue()) if (!hot(where[s])) todo.add(s);
+            List<Integer> near = new ArrayList<>(positions(g.getValue(), anchors.get(g.getKey()), where, -1));
+            while (!todo.isEmpty()) {
+                if (near.isEmpty()) { near.add(where[todo.remove(0)]); continue; }
+                int s = todo.get(0);
+                for (int t : todo) if (distTo(where[t], near) < distTo(where[s], near)) s = t;
+                todo.remove((Integer) s);
+                int dest = nearestFree(at, layoutSlots, near, where[s]);
+                if (dest != where[s]) {
+                    moves.put(dest, s);
+                    simSwap(at, where, dest, s);
+                }
+                near.add(dest);
+            }
+        }
+    }
+
+    private static boolean hot(int slot) {
+        return slot < 9 || slot == Layouts.OFFHAND;
+    }
+
+    private static boolean hasHot(List<Integer> slots) {
+        if (slots != null) for (int s : slots) if (hot(s)) return true;
+        return false;
+    }
+
+    private static boolean pushedOut(List<Integer> origins) {
+        for (int s : origins) if (hot(s)) return true;
+        return false;
+    }
+
+    /** Where the stacks of a kind lie now: the kit/wished slots and the stacks in the hotbar (without one stack). */
+    private static List<Integer> positions(List<Integer> group, List<Integer> anchors, int[] where, int without) {
+        List<Integer> p = new ArrayList<>();
+        if (anchors != null) p.addAll(anchors);
+        if (group != null) for (int s : group) if (s != without && hot(where[s])) p.add(where[s]);
+        return p;
+    }
+
+    /**
+     * A hotbar stack that can give up its slot: a surplus kit stack, or a further stack of a foreign kind
+     * that keeps another stack in the hotbar. -1 if there is none.
+     */
+    private static int spare(Map<String, List<Integer>> groups, Map<String, List<Integer>> anchors, java.util.Set<String> kitKinds, int[] where) {
+        for (int round = 0; round < 2; round++)
+            for (var g : groups.entrySet()) {
+                boolean kit = kitKinds.contains(g.getKey());
+                if (kit != (round == 0)) continue;
+                List<Integer> inBar = new ArrayList<>();
+                for (int s : g.getValue()) if (where[s] < 9) inBar.add(s);
+                if (inBar.isEmpty()) continue;
+                if (kit || hasHot(anchors.get(g.getKey()))) return inBar.get(inBar.size() - 1);
+                int hotCount = 0;
+                for (int s : g.getValue()) if (hot(where[s])) hotCount++;
+                if (hotCount >= 2) return inBar.get(inBar.size() - 1);
+            }
+        return -1;
+    }
+
+    // rows of the inventory screen: 0-2 the upper inventory, 3 the hotbar (the offhand left of it)
+    private static int row(int s) { return hot(s) ? 3 : (s - 9) / 9; }
+    private static int col(int s) { return s == Layouts.OFFHAND ? -1 : s % 9; }
+
+    static int distTo(int s, List<Integer> near) {
+        int d = Integer.MAX_VALUE;
+        for (int n : near) d = Math.min(d, Math.abs(row(s) - row(n)) + Math.abs(col(s) - col(n)));
+        return d;
+    }
+
+    /**
+     * The empty upper-inventory slot without a layout entry closest to the given slots (ties: lower rows, nearer the hotbar,
+     * then the lower slot number); {@code current} wins ties and is kept if nothing is closer. -1 if there is none.
+     */
+    private static int nearestFree(int[] at, java.util.Set<Integer> layoutSlots, List<Integer> near, int current) {
+        int best = current;
+        for (int s = 9; s < 36; s++) {
+            if (at[s] >= 0 || layoutSlots.contains(s)) continue;
+            if (best < 0) { best = s; continue; }
+            int c = Integer.compare(distTo(s, near), distTo(best, near));
+            if (c == 0 && best != current) c = Integer.compare(row(best), row(s));
+            if (c < 0) best = s;
+        }
+        return best;
     }
 
     private static void simSwap(int[] at, int[] where, int target, int original) {

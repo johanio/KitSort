@@ -6,11 +6,16 @@ import net.minecraft.network.chat.Component;
 import net.minecraft.world.item.ItemStack;
 
 import java.util.ArrayDeque;
+import java.util.ArrayList;
+import java.util.HashSet;
+import java.util.List;
+import java.util.Set;
 
 /**
- * Sorts by itself when a kit arrives: at least {@link #MIN_NEW} slots get a new item within one second
+ * Sorts by itself when a kit arrives: at least {@link #MIN_NEW} different slots get a new item within one second
  * (another item, a filled empty slot, a bigger stack or a repaired/new tool),
  * while no screen is open and nothing was picked up from the ground. Waits until the items stop coming in.
+ * Swapping the main hand and the offhand (F key) brings no new items. The same slot changing again and again (mending, a server refilling blocks) counts only once.
  */
 public final class AutoSort {
     static final int MIN_NEW = 4;
@@ -21,7 +26,7 @@ public final class AutoSort {
     // the inventory as it was last tick
     private static final String[] prevId = new String[41];
     private static final int[] prevCount = new int[41], prevDamage = new int[41];
-    private static final ArrayDeque<int[]> changes = new ArrayDeque<>(); // {tick, count}
+    private static final ArrayDeque<int[]> changes = new ArrayDeque<>(); // {tick, slot}
     private static long tick;
     private static long ignoreUntil, pickupUntil, lastChange;
     private static LocalPlayer lastPlayer;
@@ -58,28 +63,31 @@ public final class AutoSort {
         boolean absorb = absorbNow || quiet || tick < ignoreUntil || tick < pickupUntil || !Layouts.data().autoSort;
         absorbNow = false;
 
-        int fresh = 0;
-        for (int i = 0; i < 41; i++) {
-            if (i > 35 && i != Layouts.OFFHAND) continue;
+        // the main hand and the offhand swapped with each other (F key): no new items
+        int sel = p.getInventory().getSelectedSlot();
+        ItemStack hand = p.getInventory().getItem(sel), off = p.getInventory().getItem(Layouts.OFFHAND);
+        boolean handSwap = same(hand, prevId[Layouts.OFFHAND], prevCount[Layouts.OFFHAND])
+                && same(off, prevId[sel], prevCount[sel]) && !same(hand, prevId[sel], prevCount[sel]);
+        List<Integer> fresh = new ArrayList<>();
+        for (int i : Layouts.slots()) {
             ItemStack st = p.getInventory().getItem(i);
             String id = st.isEmpty() ? null : ItemKinds.itemId(st);
-            if (id != null && (!id.equals(prevId[i]) || st.getCount() > prevCount[i] || st.getDamageValue() < prevDamage[i])) fresh++;
+            boolean swapped = handSwap && (i == sel || i == Layouts.OFFHAND);
+            if (id != null && !swapped && (!id.equals(prevId[i]) || st.getCount() > prevCount[i] || st.getDamageValue() < prevDamage[i])) fresh.add(i);
             prevId[i] = id;
             prevCount[i] = st.getCount();
             prevDamage[i] = st.getDamageValue();
         }
         if (absorb) return;
-        if (fresh > 0) {
-            changes.add(new int[]{(int) tick, fresh});
-            lastChange = tick;
-        }
+        for (int i : fresh) changes.add(new int[]{(int) tick, i});
+        if (!fresh.isEmpty()) lastChange = tick;
         while (!changes.isEmpty() && changes.peekFirst()[0] < tick - WINDOW - SETTLE) changes.pollFirst();
         if (changes.isEmpty() || tick - lastChange < SETTLE) return;
-        int sum = 0;
+        Set<Integer> slots = new HashSet<>();
         for (int[] c : changes) {
-            if (c[0] >= lastChange - WINDOW) sum += c[1];
+            if (c[0] >= lastChange - WINDOW) slots.add(c[1]);
         }
-        if (sum < MIN_NEW) return;
+        if (slots.size() < MIN_NEW) return;
         changes.clear();
         if (!Sorter.canSort(mc)) return;
         Sorter.Plan plan = Sorter.best(p.getInventory());
@@ -87,5 +95,10 @@ public final class AutoSort {
         boolean moved = !plan.nothingToDo();
         Sorter.execute(mc, plan);
         if (moved) p.displayClientMessage(Component.literal("KitSort: sorted with '" + plan.layout().name + "'"), true);
+    }
+
+    private static boolean same(ItemStack st, String id, int count) {
+        if (st.isEmpty()) return id == null;
+        return ItemKinds.itemId(st).equals(id) && st.getCount() == count;
     }
 }
